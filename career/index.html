@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex, nofollow">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#123a7a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:,">
+<title>駅伝ライフ 〜中学から実業団まで〜</title>
+<style>
+@font-face{font-family:"EkidenJP";src:url("fonts/NotoSansJP-subset.otf") format("opentype");font-display:swap;}
+:root{--navy:#123a7a;--navy2:#0b2550;--red:#e4262c;--gold:#ffd23f;--paper:#fffdf7;--ink:#1d2433;--sub:#5b6680;--line:#e3e6ee;--ok:#1f9d55;--warn:#e08a00;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b2550;color:var(--ink);font-family:"EkidenJP","Hiragino Sans","Noto Sans CJK JP","Yu Gothic",sans-serif;}
+body{overscroll-behavior:none}
+#bg{position:fixed;inset:0;z-index:0}
+#app{position:relative;z-index:1;max-width:480px;margin:0 auto;min-height:100%;padding:calc(env(safe-area-inset-top) + 8px) 10px calc(env(safe-area-inset-bottom) + 16px);}
+.scr{display:none}.scr.on{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card{background:rgba(255,253,247,.96);border-radius:16px;padding:12px 14px;margin:10px 0;box-shadow:0 6px 18px rgba(0,20,60,.18)}
+h1,h2,h3{margin:0}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:13px 10px;font:700 16px "EkidenJP",sans-serif;color:#fff;background:linear-gradient(180deg,#2a63c4,#173f8a);box-shadow:0 3px 0 #0d2a5e;margin:8px 0;cursor:pointer}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #0d2a5e}
+.btn.red{background:linear-gradient(180deg,#f04a4f,#c2181e);box-shadow:0 3px 0 #85100f}
+.btn.gold{background:linear-gradient(180deg,#ffd75a,#f0a800);color:#3a2600;box-shadow:0 3px 0 #a87400}
+.btn.ghost{background:#eef2fa;color:var(--navy);box-shadow:0 3px 0 #c9d3e8}
+.btn.sm{padding:9px 8px;font-size:14px;border-radius:11px}
+.btn[disabled]{opacity:.45}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#e8eefb;color:var(--navy);margin-right:4px}
+.tag.red{background:#ffe3e3;color:#b3141a}.tag.gold{background:#fff1c2;color:#7a5200}.tag.ok{background:#dff5e8;color:#11683a}
+.muted{color:var(--sub);font-size:12px}
+/* title */
+.logo{margin:26px 4px 10px;text-align:center;color:#fff}
+.logo .t1{font-size:15px;letter-spacing:.3em;color:#ffd23f}
+.logo .t2{font-size:40px;font-weight:900;letter-spacing:.06em;text-shadow:0 3px 0 #0b2550,0 0 18px rgba(255,210,63,.45)}
+.logo .t3{font-size:14px;margin-top:4px;color:#d8e6ff}
+#titleCv{width:100%;aspect-ratio:4/3;border-radius:16px;display:block}
+/* home */
+.hd{display:flex;justify-content:space-between;align-items:flex-end;color:#fff;padding:2px 4px}
+.hd .g{font-size:22px;font-weight:900}.hd .w{font-size:13px;color:#cfe0ff}
+.stage-chip{font-size:12px;background:var(--gold);color:#3a2600;border-radius:99px;padding:3px 10px;font-weight:800}
+.prof{display:flex;gap:10px;align-items:center}
+.prof canvas{width:84px;height:96px;border-radius:12px;background:linear-gradient(180deg,#cfe8ff,#f2f8ff);flex:none}
+.prof .nm{font-size:20px;font-weight:900}
+.bar{height:12px;background:#e9edf5;border-radius:99px;position:relative;overflow:visible;margin:3px 0 7px}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.bar b{position:absolute;top:-3px;width:3px;height:18px;background:#1d2433;border-radius:2px}
+.stl{display:flex;justify-content:space-between;font-size:13px;font-weight:700}
+.stl span:last-child{color:var(--sub);font-weight:500}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.kv{background:#f3f6fc;border-radius:10px;padding:6px 8px;font-size:12px}.kv b{display:block;font-size:15px;color:var(--ink)}
+.menu{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.menu button{border:0;border-radius:10px;padding:8px 2px;font:700 13px "EkidenJP",sans-serif;background:#eef2fa;color:var(--navy)}
+.menu button.sel{background:var(--navy);color:#fff;box-shadow:0 0 0 2px var(--gold) inset}
+.menu button.spd{border-bottom:3px solid #e4262c}.menu button.sta{border-bottom:3px solid #1f7ae0}.menu button.men{border-bottom:3px solid #1f9d55}
+.menu button.wide{grid-column:span 2}
+.evl{list-style:none;margin:6px 0 0;padding:0}.evl li{display:flex;justify-content:space-between;gap:6px;padding:7px 0;border-top:1px dashed var(--line);font-size:13px}
+.evl li:first-child{border-top:0}
+.tabs{display:flex;gap:6px;margin-top:4px}.tabs button{flex:1;border:0;border-radius:10px;padding:8px;background:#eef2fa;font:700 13px "EkidenJP";color:var(--navy)}.tabs button.on{background:var(--navy);color:#fff}
+.log{max-height:240px;overflow:auto;font-size:12px;line-height:1.6}
+/* race */
+#raceCv{width:100%;aspect-ratio:4/3;display:block;border-radius:14px;background:#0b2550;touch-action:none}
+table.res{width:100%;border-collapse:collapse;font-size:13px}
+table.res td{padding:5px 4px;border-bottom:1px solid var(--line)}
+table.res tr.me td{background:#fff0c2;font-weight:800}
+table.res td.r{width:34px;text-align:center;font-weight:800;color:var(--navy)}
+table.res td.t{text-align:right;font-variant-numeric:tabular-nums}
+.big{font-size:30px;font-weight:900;color:var(--red)}
+.msg{background:#eef6ff;border-left:4px solid #2a63c4;border-radius:8px;padding:7px 10px;margin:6px 0;font-size:14px;font-weight:700}
+.msg.good{background:#fff6d6;border-color:#f0a800}
+.banner{text-align:center;color:#fff;margin:40px 0 10px}.banner .s{font-size:16px;color:#ffd23f;letter-spacing:.2em}.banner .b{font-size:42px;font-weight:900;text-shadow:0 3px 0 #0b2550}
+select,input[type=text]{width:100%;font:600 16px "EkidenJP";padding:10px;border-radius:10px;border:1px solid #cdd5e5;background:#fff}
+label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px 0 3px}
+.seg{display:flex;gap:6px}.seg button{flex:1;border:0;border-radius:10px;padding:9px 2px;background:#eef2fa;font:700 13px "EkidenJP";color:var(--navy)}.seg button.on{background:var(--red);color:#fff}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(10,30,70,.94);color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;z-index:9;max-width:92%;display:none;text-align:center}
+.offer{border:2px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:#fff}
+.offer.sel{border-color:var(--red);background:#fff4f4}
+.stars{color:#f0a800;letter-spacing:2px}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="app">
+  <!-- TITLE -->
+  <section class="scr on" id="s-title">
+    <div class="logo"><div class="t1">RUNNING CAREER</div><div class="t2">駅伝ライフ</div><div class="t3">〜 中学から実業団まで、ひとりの人生を走る 〜</div></div>
+    <canvas id="titleCv" width="640" height="480"></canvas>
+    <div class="card">
+      <button class="btn red" id="bNew">はじめから</button>
+      <button class="btn" id="bCont">つづきから</button>
+      <button class="btn ghost sm" id="bHow">遊び方</button>
+      <div class="muted" id="howTxt" style="display:none;line-height:1.7">
+        1週間ずつ練習メニューを選び、能力を伸ばして大会に挑みます。<br>
+        ・<b>スピ/スタ/精神 1〜4</b>：数字が大きいほど高負荷（伸びるが疲れる）。原作「駅伝部ゲーム３」の練習計算をそのまま使っています。<br>
+        ・<b>調整</b>：疲労を抜く。大会前の週におすすめ。<b>休養</b>：完全休養。<br>
+        ・疲労が溜まるとレースで遅くなり、故障しやすくなります。<br>
+        ・中学：地区→県→<b>全中</b>（1500m/3000m、標準記録 or 県優勝）と駅伝。<br>
+        ・高校：県→地区→<b>インターハイ</b>（1500m/5000m、各上位6名）と都大路。<br>
+        ・大学：インカレ、HAGONE駅伝。実業団：日本選手権、元日駅伝、マラソン。<br>
+        ・ライバルの記録は実在の大会結果・全国ランキングの分布から生成（名前は架空）。
+      </div>
+    </div>
+    <div class="muted" style="color:#9fb6e0;text-align:center">原作：駅伝部ゲーム３ の計算式をもとに作った非公式ファンメイドです</div>
+  </section>
+
+  <!-- NEW GAME -->
+  <section class="scr" id="s-new">
+    <div class="banner"><div class="s">NEW GAME</div><div class="b" style="font-size:30px">主人公をつくる</div></div>
+    <div class="card">
+      <label class="f">名前（カタカナ推奨）</label><input type="text" id="inName" maxlength="8" value="ヒナタ">
+      <label class="f">出身都道府県</label><select id="inPref"></select>
+      <label class="f">素質（毎回ランダム・振り直し可）</label>
+      <div id="talentBox" class="kv" style="font-size:13px"></div>
+      <button class="btn ghost sm" id="bReroll">素質を振り直す</button>
+      <label class="f">進学する中学校</label>
+      <div class="seg" id="segJH"><button data-t="B" class="on">地元の公立中</button><button data-t="A">隣町の駅伝強豪中</button></div>
+      <button class="btn red" id="bStart">入学する！</button>
+      <button class="btn ghost sm" data-go="s-title">もどる</button>
+    </div>
+  </section>
+
+  <!-- HOME -->
+  <section class="scr" id="s-home">
+    <div class="hd"><div><div class="g" id="hGrade">中1</div><div class="w" id="hWeek">4月 第1週</div></div><div style="text-align:right"><span class="stage-chip" id="hStage">中学生編</span><div class="w" id="hTeam"></div></div></div>
+    <div class="card">
+      <div class="prof"><canvas id="portrait" width="168" height="192"></canvas>
+        <div style="flex:1"><div class="nm" id="hName">ヒナタ</div><div class="muted" id="hMeta"></div>
+          <div style="margin-top:4px" id="hState"></div></div></div>
+      <div style="margin-top:8px" id="hStats"></div>
+      <div class="grid2" id="hPred"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between"><h3 style="flex:2">今週の練習</h3><button class="btn ghost sm" id="bAuto" style="flex:1;margin:0">おまかせ</button></div>
+      <div class="menu" id="menu"></div>
+      <div class="muted" id="menuHint" style="margin-top:6px;min-height:34px"></div>
+      <div class="row"><button class="btn red" id="bWeek">1週間すすめる</button><button class="btn" id="bMonth">4週まとめて</button></div>
+    </div>
+    <div class="card"><h3>大会予定</h3><ul class="evl" id="hEvents"></ul></div>
+    <div class="card">
+      <div class="tabs"><button class="on" data-tab="pb">自己ベスト</button><button data-tab="ti">実績</button><button data-tab="lg">日誌</button></div>
+      <div id="tabBody" class="log" style="margin-top:8px"></div>
+    </div>
+    <div class="row"><button class="btn ghost sm" id="bSave">セーブ</button><button class="btn ghost sm" id="bTitle">タイトルへ</button></div>
+  </section>
+
+  <!-- EVENT -->
+  <section class="scr" id="s-event">
+    <div class="banner" style="margin-top:20px"><div class="s" id="eLevel">大会</div><div class="b" id="eName" style="font-size:26px"></div></div>
+    <div class="card">
+      <div id="eInfo"></div>
+      <label class="f">レース指示（原作の「指示」）</label>
+      <div class="seg" id="segInstr"><button data-i="0" class="on">フリー</button><button data-i="1">飛ばせ</button><button data-i="2">普通に</button><button data-i="3">抑えろ</button></div>
+      <div class="muted" id="persHint" style="margin-top:4px"></div>
+      <div id="legBox" style="display:none"><label class="f">走る区間</label><select id="legSel"></select></div>
+      <button class="btn red" id="bGo">レーススタート！</button>
+    </div>
+  </section>
+
+  <!-- RACE -->
+  <section class="scr" id="s-race">
+    <div style="height:8px"></div>
+    <canvas id="raceCv" width="1280" height="960"></canvas>
+    <div class="muted" style="color:#cfe0ff;text-align:center;margin-top:6px">画面タップでスキップ</div>
+    <div class="card" id="raceInfo"></div>
+  </section>
+
+  <!-- RESULT -->
+  <section class="scr" id="s-result">
+    <div class="card">
+      <div class="muted" id="rTitle"></div>
+      <div class="row" style="align-items:flex-end"><div class="big" id="rRank"></div><div style="text-align:right"><div style="font-size:22px;font-weight:900" id="rTime"></div><div class="muted" id="rFeel"></div></div></div>
+      <div id="rMsgs"></div>
+      <table class="res" id="rTable"></table>
+      <button class="btn red" id="bNext">つぎへ</button>
+    </div>
+  </section>
+
+  <!-- STAGE / OFFERS -->
+  <section class="scr" id="s-stage">
+    <div class="banner"><div class="s" id="stSub">NEXT STAGE</div><div class="b" id="stName">高校生編</div></div>
+    <div class="card"><div id="stBody"></div><div id="stOffers"></div><button class="btn red" id="bStage">決定</button></div>
+  </section>
+
+  <!-- ENDING -->
+  <section class="scr" id="s-end">
+    <div class="banner"><div class="s">CAREER COMPLETE</div><div class="b">現役引退</div></div>
+    <div class="card" id="endBody"></div>
+    <button class="btn gold" id="bAgain">もう一度、人生を走る</button>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+<script src="names.js"></script>
+<script src="engine.js"></script>
+<script src="race.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

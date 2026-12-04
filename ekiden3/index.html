@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta name="robots" content="noindex, nofollow">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>駅伝部ゲーム３ (スマホ版 v2)</title>
+<style>
+  @font-face{font-family:"EkidenJP";src:url("fonts/NotoSansJP-subset.otf");font-display:block}
+  html,body{margin:0;height:100%;background:#dfeaf5;color:#234;font-family:-apple-system,"Hiragino Sans","Noto Sans CJK JP",sans-serif;
+    overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #bg{position:absolute;left:0;top:0;z-index:-1}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;--paper:.8}
+  #stage{width:100vw;height:75vw;max-width:calc(100dvh * 4 / 3 - 56px);max-height:calc(100dvh - 56px);aspect-ratio:4/3;position:relative;
+    background:rgba(255,255,255,var(--paper));border-radius:6px;
+    box-shadow:0 0 0 2px rgba(255,255,255,.65),0 8px 28px rgba(20,50,90,.28)}
+  @media (orientation:landscape){
+    #stage{width:auto;height:calc(100dvh - 12px);max-width:calc(100vw - 76px);max-height:none;aspect-ratio:4/3}
+    #app{flex-direction:row}
+  }
+  ruffle-player{width:100%;height:100%;display:block;mix-blend-mode:multiply}
+  #fx{border-radius:6px;position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;pointer-events:none;transition:opacity .25s;touch-action:none}
+  #bar{display:flex;gap:10px;padding:6px;flex-wrap:nowrap}
+  @media (orientation:landscape){#bar{flex-direction:column;width:56px;padding:4px;gap:8px}}
+  #bar button{background:linear-gradient(#ffffff,#dbe8f7);color:#1d3a66;border:1px solid #9db6d6;border-radius:12px;
+    font-size:18px;min-width:52px;height:44px;touch-action:manipulation;box-shadow:0 2px 5px rgba(20,50,90,.25)}
+  #bar button:active{background:#bcd3f0}
+  #bar button.off{opacity:.45}
+  #hint{position:fixed;left:0;right:0;bottom:0;font-size:11px;text-align:center;color:#4a6a90;pointer-events:none;padding:2px;z-index:2}
+  @media (orientation:landscape){#hint{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="bg"></canvas>
+  <div id="stage"><canvas id="fx"></canvas></div>
+  <div id="bar">
+    <button id="up"   title="リストを上へスクロール">▲</button>
+    <button id="down" title="リストを下へスクロール">▼</button>
+    <button id="anim" title="レース演出 ON/OFF">🎬</button>
+    <button id="fs"   title="全画面">⛶</button>
+  </div>
+</div>
+<div id="hint">横向きにすると大きく遊べます ／ ▲▼：リストのスクロール ／ 🎬：レース演出 ON/OFF</div>
+
+<script>
+  window.RufflePlayer = window.RufflePlayer || {};
+  window.RufflePlayer.config = {
+    publicPath: "ruffle/", autoplay: "on", unmuteOverlay: "hidden", letterbox: "on", scale: "showAll",
+    contextMenu: "off", splashScreen: false, warnOnUnsupportedContent: false, allowScriptAccess: true,
+    fontSources: ["fonts/NotoSansJP-subset.otf"],
+    defaultFonts: {sans:["Noto Sans CJK JP"],serif:["Noto Sans CJK JP"],monospace:["Noto Sans CJK JP"],japaneseGothic:["Noto Sans CJK JP"],japaneseGothicMono:["Noto Sans CJK JP"],japaneseMincho:["Noto Sans CJK JP"]}
+  };
+  const Q=new URLSearchParams(location.search);
+  window.__ekidenDebug=Q.has("debug");
+</script>
+<script src="fx.js"></script>
+<script src="ruffle/ruffle.js"></script>
+<script>
+  const stage=document.getElementById("stage");
+  EkidenFX.init({bg:document.getElementById("bg"),fx:document.getElementById("fx"),stage,root:document.getElementById("app")});
+  const player = window.RufflePlayer.newest().createPlayer();
+  stage.insertBefore(player, document.getElementById("fx"));
+  if(Q.get("demo")){ /* design preview without the game */
+    const s=document.createElement("script"); s.src="demo.js"; document.body.appendChild(s);
+  } else {
+    player.load({url: "game.swf"});
+  }
+  document.fonts.load('16px "EkidenJP"').then(()=>EkidenFX.resize());
+
+  // Touch -> mouse wheel (the game scrolls lists with the mouse wheel)
+  function wheel(dy){
+    const t = player.shadowRoot && player.shadowRoot.querySelector("canvas") || player;
+    const r = t.getBoundingClientRect();
+    t.dispatchEvent(new WheelEvent("wheel",{deltaY:dy,deltaMode:1,bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+  }
+  function hold(id,dy){
+    const b=document.getElementById(id); let tm=null,iv=null;
+    const stop=()=>{clearTimeout(tm);clearInterval(iv);};
+    b.addEventListener("pointerdown",e=>{e.preventDefault();wheel(dy);tm=setTimeout(()=>{iv=setInterval(()=>wheel(dy),60)},350)});
+    ["pointerup","pointercancel","pointerleave"].forEach(n=>b.addEventListener(n,stop));
+  }
+  hold("up",-1); hold("down",1);
+  document.getElementById("anim").addEventListener("click",e=>{ e.currentTarget.classList.toggle("off",!EkidenFX.toggle()); });
+  document.getElementById("fs").addEventListener("click",()=>{
+    const el=document.documentElement;
+    (el.requestFullscreen||el.webkitRequestFullscreen||function(){}).call(el);
+    try{screen.orientation.lock("landscape").catch(()=>{})}catch(e){}
+    setTimeout(()=>EkidenFX.resize(),400);
+  });
+  document.addEventListener("touchmove",e=>e.preventDefault(),{passive:false});
+  document.addEventListener("gesturestart",e=>e.preventDefault());
+</script>
+</body>
+</html>

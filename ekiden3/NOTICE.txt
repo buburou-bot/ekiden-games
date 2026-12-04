@@ -1,0 +1,4 @@
+駅伝部ゲーム３ スマホ版 v2
+Font: Noto Sans CJK JP subset (SIL OFL 1.1). Ruffle: MIT/Apache-2.0.
+Graphics layer (fx.js): original artwork drawn in code.
+Original game: 作者の著作物 (game.swf is patched only at root frame 26 to send race data to the page).
