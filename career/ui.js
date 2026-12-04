@@ -142,22 +142,33 @@ function eventStateLine(){
   const bod=CR.bodyState(S);
   return `<div style="margin-top:6px"><span class="tag ${{絶好調:"gold",好調:"ok",普通:"",不調:"red",絶不調:"red"}[CR.condLabel(S)]}">調子：${CR.condLabel(S)}</span><span class="tag ${S.fat>60?"red":S.fat>35?"gold":"ok"}">疲労 ${Math.round(S.fat)}</span><span class="tag ${bod.tag}">体：${bod.label}</span></div>`;
 }
-function fillEventScreen(e,slot,out,forceAssign){
+function dayLabel(e,slot){
+  if(!slot||!slot.ev) return "";
+  const evn=CR.EVNAME[slot.ev]||"";
+  let rd=slot.title||"";
+  if(/^決勝（/.test(rd)) rd="決勝";
+  if(slot.dayCount>1) return `${CR.meetShort(e)} ${slot.day}日目：${evn} ${rd}`.trim();
+  return "";
+}
+function fillEventScreen(e,slot,out,forceAssign,night){
   $("toast").style.display="none";
   $("eLevel").textContent=`${e.level||""}${e.big?"・全国大会":""}`;
-  const roundTitle=slot&&(slot.isHeat||slot.isFinal||(slot.title&&slot.title!=="決勝"))?`  ${CR.EVNAME[slot.ev]||""} ${slot.title}`:"";
-  $("eName").textContent=e.name+(roundTitle?"":"");
+  const evn=slot&&slot.ev? (CR.EVNAME[slot.ev]||""):"";
+  const dl=dayLabel(e,slot);
+  $("eName").textContent=dl||e.name;
   let info="";
   if(e.races) info=e.races.map(r=>`<span class="tag ${okRace(r)?"ok":""}">${CR.EVNAME[r.ev]}${okRace(r)?" 出場":" 資格なし"}</span>`).join("");
   else if(e.team){ const C=CR.COURSES[e.team]; info=`<b>${esc(C.title)}</b><br><span class="muted">チーム：${esc(S.team.name)}</span>`; }
   else if(e.leg) info=`<b>${esc(S.pref)}代表</b>に選ばれた！ ${esc(e.leg.legName)}`;
+  if(dl) info+=`<div class="muted" style="margin-top:4px">${esc(e.name)}</div>`;
   if(e.note && !(slot&&(slot.isHeat||slot.isFinal))) info+=`<div class="muted" style="margin-top:4px">${esc(e.note)}</div>`;
+  if(night) info+=`<div class="msg good" style="margin-top:8px">${esc(night.msg)}</div>`;
   if(slot&&slot.type==="track"){
-    const evn=CR.EVNAME[slot.ev]||"";
     if(slot.isHeat) info+=`<div class="msg" style="margin-top:8px">${evn} 予選 — 上位${slot.cut}名が決勝へ。指示は今回の予選だけに効きます。</div>`;
     else if(slot.isFinal) info+=`<div class="msg good" style="margin-top:8px">${evn} 決勝 — 予選の疲労は残ったままです。指示を選び直してください。</div>`;
     else if(slot.title) info+=`<div class="msg" style="margin-top:8px">${evn} ${esc(slot.title)}</div>`;
-    if(out&&out.results.length) info+=`<div class="muted" style="margin-top:4px">先のレースの疲労・調子は持ち越されています。</div>`;
+    const sameDayPrev=out&&out.results.length && !night;
+    if(sameDayPrev) info+=`<div class="muted" style="margin-top:4px">先のレースの疲労・調子は持ち越されています。</div>`;
   }
   info+=eventStateLine();
   if(forceAssign&&forceAssign.msg && !(out&&out.results.length)) info+=`<div class="msg good" style="margin-top:8px">${esc(forceAssign.msg)}</div>`;
@@ -174,7 +185,7 @@ async function playEvent(e){
     forceAssign=CR.assignLeg(S,CR.COURSES[e.team],{});
   }
   const prePB=JSON.parse(JSON.stringify(S.pb));
-  const out={event:e,results:[],msgs:[]};
+  const out={event:e,results:[],msgs:[],nights:[]};
   if(!slots.length){ fillEventScreen(e,null,out,forceAssign); show("s-event"); if(window.__autoplay) await sleep(window.__autoDelay??400); else await waitClick($("bGo")); return; }
   for(let i=0;i<slots.length;i++){
     const slot=slots[i];
@@ -182,22 +193,25 @@ async function playEvent(e){
       const heat=out.results.filter(x=>x.ev===slot.ev && /予選/.test(x.title||"")).pop();
       if(!heat || heat.rank>heat.cut) continue;
     }
-    fillEventScreen(e,slot,out,forceAssign);
+    const night=CR.maybeOvernight(S,slots,i,out);
+    fillEventScreen(e,slot,out,forceAssign,night);
     show("s-event");
     if(window.__autoplay){ if(window.__instr!=null) instr=+window.__instr; await sleep(window.__autoDelay??400); }
     else await waitClick($("bGo"));
     const Rz=CR.runSlot(S,e,slot,instr,out,{forceAssign});
     if(!Rz) continue;
-    let later=false;
+    let later=false, laterDay=null;
     for(let j=i+1;j<slots.length;j++){
       const s=slots[j];
       if(s.isFinal){
         const heat=out.results.filter(x=>x.ev===s.ev && /予選/.test(x.title||"")).pop();
-        if(heat && heat.rank<=heat.cut){ later=true; break; }
-      } else { later=true; break; }
+        if(!(heat && heat.rank<=heat.cut)) continue;
+      }
+      later=true; laterDay=s.day; break;
     }
+    const nextLab=later?(slot.dayCount>1 && laterDay>slot.day?`${laterDay}日目へ`:"つぎのレースの指示へ"):"つぎへ";
     await animate(Rz,prePB);
-    await showResult(Rz,out, later?"つぎのレースの指示へ":"つぎへ");
+    await showResult(Rz,out, nextLab);
   }
   if(e.id==="pro_world"){ S.worldDone=true; S.flags.world=false; }
   S.history.push({y:S.y,wy:S.wy,grade:CR.gradeLabel(S),event:e.name,res:out.results.map(R=>({title:R.title,rank:R.rank,n:R.rows.length,t:R.t,ev:R.ev,team:R.teamRank}))});

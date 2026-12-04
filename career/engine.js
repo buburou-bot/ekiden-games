@@ -414,7 +414,54 @@ function planRaces(S,e,opt){
     }
   } else if(e.team) slots.push({type:"ekiden"});
   else if(e.leg) slots.push({type:"leg"});
-  return slots;
+  return assignDays(slots);
+}
+function meetShort(e){
+  const id=e&&e.id||""; const n=e&&e.name||"";
+  if(id==="jh_zenchu"||/全中/.test(n)) return "全中";
+  if(id==="hs_ih"||/インターハイ/.test(n)) return "インターハイ";
+  if(id==="hs_ken") return "県総体";
+  if(id==="hs_chiku") return "地区総体";
+  if(id==="jh_tsushin"||/通信/.test(n)) return "通信陸上";
+  if(id==="jh_ken") return "県中学総体";
+  if(id==="jh_chiku") return "地区中学総体";
+  if(id==="un_east"||/東部インカレ/.test(n)) return "東部インカレ";
+  if(id==="un_japan"||/日本インカレ/.test(n)) return "日本インカレ";
+  if(id==="pro_jp") return "日本選手権";
+  if(id==="pro_kiroku"||id==="un_kiroku1"||/記録会/.test(n)) return "記録会";
+  return n.replace(/（.*?）/g,"").slice(0,12)||"大会";
+}
+function assignDays(slots){
+  const evs=[...new Set(slots.filter(s=>s.type==="track"&&s.ev).map(s=>s.ev))];
+  evs.sort((a,b)=>evKm(a)-evKm(b)); // shorter event first (1500 → 3000/5000, 5000 → 10000)
+  const dayOf={}; evs.forEach((ev,i)=>{ dayOf[ev]=i+1; });
+  const n=evs.length;
+  const ordered=n>1?evs.flatMap(ev=>slots.filter(s=>s.ev===ev)).concat(slots.filter(s=>!s.ev)):slots.slice();
+  ordered.forEach(s=>{ s.day=s.ev?(dayOf[s.ev]||1):1; s.dayCount=Math.max(1,n); });
+  return ordered;
+}
+/* Overnight recovery between meet days. restDay (yasumiire) is -24 fatigue; a night at a
+ * championship is sleep and light walking, not a full rest day, so we take half of that: -12.
+ * Enough to feel 「少し疲れが抜けた」 without wiping a hard day-1 (a 飛ばせ 予選+決勝 often
+ * leaves the 40s–60s). 調子 and body state are recomputed from the new fatigue. */
+const NIGHT_FAT=12;
+function overnight(S){
+  const before={fat:S.fat,cond:condLabel(S),body:bodyState(S).label};
+  S.fat=clamp(S.fat-NIGHT_FAT,0,200);
+  if(S.c22>0) S.c22=Math.max(0,S.c22-3);
+  else if(S.c22<0) S.c22=Math.min(0,S.c22+2);
+  if(S.h18>119){ S.injD=Math.max(0,(S.injD||0)-1); if(S.injD<1){ S.h18=110; S.injD=0; addLog(S,"故障から復帰した。"); } }
+  const body=updateBody(S,true);
+  return {before, fat:S.fat, dropped:before.fat-S.fat, cond:condLabel(S), body:body.label, msg:"一夜明けて少し疲れが抜けた"};
+}
+function maybeOvernight(S,slots,i,out){
+  if(i<=0) return null;
+  const prev=slots[i-1], cur=slots[i];
+  if(!(cur&&cur.dayCount>1&&cur.day>(prev&&prev.day||1))) return null;
+  const night=overnight(S);
+  out.nights=out.nights||[]; out.nights.push(night);
+  out.msgs.push(night.msg);
+  return night;
 }
 function runSlot(S,e,slot,instr,out,opt){
   opt=opt||{}; out=out||{event:e,results:[],msgs:[]};
@@ -435,9 +482,10 @@ function runSlot(S,e,slot,instr,out,opt){
   return R;
 }
 function runEvent(S,e,opt){
-  opt=opt||{}; const instr0=opt.instr||0; const out={event:e,results:[],msgs:[]};
+  opt=opt||{}; const instr0=opt.instr||0; const out={event:e,results:[],msgs:[],nights:[]};
   const slots=planRaces(S,e,opt);
   for(let i=0;i<slots.length;i++){
+    maybeOvernight(S,slots,i,out);
     const instr=(opt.instrs&&opt.instrs[i]!=null)?opt.instrs[i]:instr0;
     runSlot(S,e,slots[i],instr,out,opt);
   }
@@ -641,8 +689,8 @@ function autoMenu(S){
   return best*4+lvl+1;
 }
 
-const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,offers,enterStage,retire,careerScore,autoMenu,
+const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,overnight,meetShort,offers,enterStage,retire,careerScore,autoMenu,
   cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
-  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,planRaces,runSlot,heatOf};
+  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;
 })(this);
