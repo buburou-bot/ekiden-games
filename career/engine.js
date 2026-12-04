@@ -230,25 +230,84 @@ function injPen(S){ return S.h18>179?100:S.h18>149?50:S.h18>119?20:0; }
 function condition(S){ return (100-S.fat-injPen(S))/2-S.c22+5; } // marusuk
 function condLabel(S){ const c=condition(S); return c>=48?"絶好調":c>=38?"好調":c>=26?"普通":c>=12?"不調":"絶不調"; }
 
+/* Body feel — qualitative only. Risk comes from the same inputs as injuryCheck:
+ *  - training injury only fires when 60<=h18<=119, with daily P(mild) = fat/20000
+ *  - h18 in that band is accumulated wear (closer to 119 = more worn)
+ *  - h18<=59 is the "boost" band: injuryCheck returns early, so we never show ケガをしそう
+ *  - h18>119 is already injured → 故障中
+ * Score = fatigue + 0.8*(h18-60) when in the check band. Thresholds map to meaningful risk. */
+const BODY={
+  ok:   {id:"ok",   label:"元気",         tag:"ok"},
+  heavy:{id:"heavy",label:"少し重い",     tag:"gold"},
+  sore: {id:"sore", label:"足に違和感",   tag:"warn"},
+  risk: {id:"risk", label:"ケガをしそう", tag:"red"},
+  inj:  {id:"inj",  label:"故障中",       tag:"red"}
+};
+function bodyScore(S){
+  if(S.h18>119) return 999;
+  const inCheck=S.h18>=60 && S.h18<=119;
+  const wear=inCheck?(S.h18-60)*0.8:0;
+  return S.fat+wear;
+}
+function bodyState(S){
+  if(S.h18>119) return BODY.inj;
+  const sc=bodyScore(S);
+  const inCheck=S.h18>=60 && S.h18<=119;
+  if(inCheck && sc>=80) return BODY.risk;
+  if(sc>=52) return BODY.sore;
+  if(sc>=28) return BODY.heavy;
+  return BODY.ok;
+}
+function updateBody(S,quiet){
+  const st=bodyState(S);
+  const prev=S.bodyId;
+  S.bodyId=st.id;
+  if(!quiet && st.id==="risk" && prev!=="risk"){
+    addLog(S,"監督：足の様子がよくない。ケガをしそうだ。無理は禁物だ。");
+    return Object.assign({},st,{warned:true});
+  }
+  return st;
+}
+
+/* Per-race intent on top of the original sijiire table. Personality still shapes
+ * the imasiba roll, but 平常心 ignored the instruction table — these multipliers
+ * make 飛ばせ / 抑えろ matter for every personality, which is what the player sees. */
+const INTENT={
+  0:{t:1,    f:1,    extra:0},   // フリー（タイムは素の走り、指示テーブルは性格どおり）
+  1:{t:0.988,f:1.45, extra:8},   // 飛ばせ：約1.2%速、疲労多め（決勝に残る）
+  2:{t:1,    f:1,    extra:0},   // 普通に
+  3:{t:1.014,f:0.60, extra:0}    // 抑えろ：約1.4%遅、疲労少なめ（予選落ちのリスク）
+};
+
 /* ---------------------------------------------------------------- race (port of frame_100 + sijiire) */
 function effStats(S){ const kh=Math.max(-15,(S.fat>20?(S.fat-20)*2:0)+S.c22+injPen(S)); const m=v=>Math.min(500,v-kh); return {sp:m(S.stat.spd),st:m(S.stat.sta),me:m(S.stat.men)}; }
 function predict(S,ev,fresh){ const e=fresh?{sp:S.stat.spd,st:S.stat.sta,me:S.stat.men}:effStats(S); return baseTime(ev,e.sp,e.st,e.me)*1.01; }
 function runRace(S,ev,instr){
   const e=effStats(S); const b=baseTime(ev,e.sp,e.st,e.me);
   const majis=Math.floor(rnd()*5); let ima;
+  const pf=clamp(Math.floor((S.h18-30)/30),1,4);
   if(S.h18>179) ima=majis<2?15:16;
-  else { const pf=clamp(Math.floor((S.h18-30)/30),1,4); ima=S.pers===0?ORIG.sijikaz[1][pf-1][majis]:ORIG.sijikaz[S.pers*4-2+(instr||0)][pf-1][majis]; }
-  const t=b*ORIG.sittai[ima]+b*rnd()*0.005;
+  else ima=S.pers===0?ORIG.sijikaz[1][pf-1][majis]:ORIG.sijikaz[S.pers*4-2+(instr||0)][pf-1][majis];
+  // Time uses the フリー roll + an explicit INTENT multiplier, so 抑えろ does not also
+  // stack the original (very slow) sittai table. Fatigue / feel / injury still use ima.
+  const imaTime=(S.h18>179)?ima:(S.pers===0?ORIG.sijikaz[1][pf-1][majis]:ORIG.sijikaz[S.pers*4-2][pf-1][majis]);
+  const it=INTENT[instr||0]||INTENT[0];
+  const t=(b*ORIG.sittai[imaTime]+b*rnd()*0.005)*it.t;
   // after-race effects (sijiire)
   const km=evKm(ev); const kam=Math.floor(rnd()*100); const kk=KEYS[clamp(Math.floor(km/8),0,2)];
   if(ima===1){ if(kam<40) S.c22-=5; else if(kam<60){ S.stat[kk]+=3; S.capB[kk]+=3; } S.c22-=5; }
   else if(ima===2){ if(kam<20) S.c22-=5; else if(kam<40){ S.stat[kk]+=3; S.capB[kk]+=3; } }
   else if(kam<20){ S.stat[kk]+=2; S.capB[kk]+=1; }
   const kmF=Math.min(km,21);
-  const h=ORIG.hiron[ima]; if(h===1){ S.fat+=Math.floor(8+kmF/2); S.c22+=Math.floor(rnd()*11)-5; } else if(h===2){ S.fat+=Math.floor(16+kmF); S.c22+=Math.floor(rnd()*11)-5; } else { S.fat+=Math.floor(24+kmF*2.5); S.c22+=10; }
+  const h=ORIG.hiron[ima]; let addFat;
+  if(h===1){ addFat=Math.floor(8+kmF/2); S.c22+=Math.floor(rnd()*11)-5; }
+  else if(h===2){ addFat=Math.floor(16+kmF); S.c22+=Math.floor(rnd()*11)-5; }
+  else { addFat=Math.floor(24+kmF*2.5); S.c22+=10; }
+  S.fat+=Math.max(1, Math.round(addFat*it.f)+(it.extra||0));
   if(ORIG.kegan[ima]>=3 && S.h18<=119 && rnd()<(S.fat-40)/400){ S.h18=130; S.injD=14; S.injName="レース中の故障（全治2週間）"; S.injCount=(S.injCount||0)+1; addLog(S,"⚠ レースで脚を痛めた（全治2週間）"); }
   dailyMisc(S);
-  return {t, ima, feel:ima<=2?"会心の走り！":ima<=5?"いい走り":ima<=11?"まずまず":ima<=14?"苦しい走り":"大ブレーキ…"};
+  updateBody(S);
+  return {t, ima, feel:ima<=2?"会心の走り！":ima<=5?"いい走り":ima<=11?"まずまず":ima<=14?"苦しい走り":"大ブレーキ…", instr:instr||0};
 }
 function setPB(S,ev,t,where){ const key=String(ev); if(!S.pb[key]||t<S.pb[key].t){ const old=S.pb[key]; S.pb[key]={t,where,when:`${gradeLabel(S)} ${monthOf(S.wy)}月`}; return old?"自己ベスト更新！":"初記録"; } return ""; }
 
@@ -326,25 +385,62 @@ function raceOne(S,evDef,r,instr,title){
   const pbMsg=setPB(S,r.ev,res.t,evDef.name);
   return {title:`${evDef.name} 男子${EVNAME[r.ev]} ${title||"決勝"}`,ev:r.ev,rows,rank:me.rank,t:res.t,feel:res.feel,pbMsg,anim:(r.ev==="half"||r.ev==="full")?"road":"track"};
 }
-function runEvent(S,e,opt){
-  opt=opt||{}; const instr=opt.instr||0; const out={event:e,results:[],msgs:[]};
-  const st=stageOf(S.y);
+function heatOf(r){
+  if(r.kind==="zenchu1500") return {kind:"rank",ev:"1500",tab:CAL.zenchu1500H,N:45,cut:16};
+  if(r.kind==="ih1500") return {kind:"rank",ev:"1500",tab:[[1,222],[12,229],[24,233],[36,238]],N:36,cut:12};
+  if(r.preN) return {kind:"nat",ev:r.ev,share:r.share,N:r.preN,season:r.season,cut:12};
+  return null;
+}
+function finalOf(r){
+  if(r.kind==="zenchu1500") return {kind:"rank",ev:"1500",tab:CAL.zenchu1500F,N:16};
+  if(r.kind==="ih1500") return {kind:"rank",ev:"1500",tab:CAL.ih1500F,N:12};
+  return r;
+}
+function planRaces(S,e,opt){
+  opt=opt||{};
+  const slots=[];
   if(e.races){
     for(const r of e.races){
       if(!raceEligible(S,r)) continue;
       if(opt.skip&&opt.skip[r.ev]) continue;
-      if(r.kind==="zenchu1500"||r.kind==="ih1500"||r.preN){
-        // two rounds: 予選 → 決勝
-        const pre = r.kind==="zenchu1500"?{kind:"rank",ev:"1500",tab:CAL.zenchu1500H,N:45}:r.kind==="ih1500"?{kind:"rank",ev:"1500",tab:[[1,222],[12,229],[24,233],[36,238]],N:36}:{kind:"nat",ev:"1500",share:r.share,N:r.preN,season:r.season};
-        const R1=raceOne(S,e,pre,instr,"予選"); const cut=r.kind==="zenchu1500"?16:12; R1.cut=cut; out.results.push(R1);
-        if(R1.rank<=cut){ R1.note=`決勝進出（${R1.rank}位/${cut}名通過）`;
-          const fin = r.kind==="zenchu1500"?{kind:"rank",ev:"1500",tab:CAL.zenchu1500F,N:16}:r.kind==="ih1500"?{kind:"rank",ev:"1500",tab:CAL.ih1500F,N:12}:r;
-          const R2=raceOne(S,e,Object.assign({},fin,{kind:fin.kind==="nat"?"nat":fin.kind}),instr,"決勝"); out.results.push(R2); afterRace(S,e,r,R2,out);
-        } else { R1.note=`予選敗退（決勝ライン${cut}位）`; out.msgs.push(`${EVNAME[r.ev]}は予選敗退…`); }
-      } else { const R=raceOne(S,e,r,instr,r.title); out.results.push(R); afterRace(S,e,r,R,out); }
+      const heat=heatOf(r);
+      if(heat){
+        const hspec={kind:heat.kind,ev:heat.ev,tab:heat.tab,N:heat.N,share:heat.share,season:heat.season};
+        slots.push({type:"track",ev:r.ev,spec:hspec,title:"予選",isHeat:true,cut:heat.cut,src:r});
+        slots.push({type:"track",ev:r.ev,spec:finalOf(r),title:"決勝",isFinal:true,src:r});
+      } else {
+        slots.push({type:"track",ev:r.ev,spec:r,title:r.title||"決勝",src:r});
+      }
     }
-  } else if(e.team){ out.results.push(teamEkiden(S,e,opt)); }
-  else if(e.leg){ out.results.push(legRace(S,e,instr)); }
+  } else if(e.team) slots.push({type:"ekiden"});
+  else if(e.leg) slots.push({type:"leg"});
+  return slots;
+}
+function runSlot(S,e,slot,instr,out,opt){
+  opt=opt||{}; out=out||{event:e,results:[],msgs:[]};
+  if(slot.type==="ekiden"){ const R=teamEkiden(S,e,Object.assign({},opt,{instr})); out.results.push(R); return R; }
+  if(slot.type==="leg"){ const R=legRace(S,e,instr); out.results.push(R); return R; }
+  if(slot.isFinal){
+    const heat=out.results.filter(x=>x.ev===slot.ev && /予選/.test(x.title||"")).pop();
+    if(!heat || heat.rank>heat.cut) return null;
+  }
+  const R=raceOne(S,e,slot.spec,instr,slot.title);
+  if(slot.isHeat){
+    R.cut=slot.cut;
+    if(R.rank<=slot.cut) R.note=`決勝進出（${R.rank}位/${slot.cut}名通過）`;
+    else { R.note=`予選敗退（決勝ライン${slot.cut}位）`; out.msgs.push(`${EVNAME[slot.ev]}は予選敗退…`); }
+  }
+  out.results.push(R);
+  if(!slot.isHeat) afterRace(S,e,slot.src,R,out);
+  return R;
+}
+function runEvent(S,e,opt){
+  opt=opt||{}; const instr0=opt.instr||0; const out={event:e,results:[],msgs:[]};
+  const slots=planRaces(S,e,opt);
+  for(let i=0;i<slots.length;i++){
+    const instr=(opt.instrs&&opt.instrs[i]!=null)?opt.instrs[i]:instr0;
+    runSlot(S,e,slots[i],instr,out,opt);
+  }
   out.results.forEach(R=>{ if(R.pbMsg) out.msgs.push(`${EVNAME[R.ev]||""} ${fmt(R.t,R.ev)} ${R.pbMsg}`); });
   if(e.id==="pro_world"){ S.worldDone=true; S.flags.world=false; }
   S.history.push({y:S.y,wy:S.wy,grade:gradeLabel(S),event:e.name,res:out.results.map(R=>({title:R.title,rank:R.rank,n:R.rows.length,t:R.t,ev:R.ev,team:R.teamRank}))});
@@ -490,8 +586,9 @@ function doWeek(S,menu){
   const before={spd:S.stat.spd,sta:S.stat.sta,men:S.stat.men,fat:S.fat};
   for(let d=0;d<days;d++) trainDay(S,S.h18>119?"rehab":menu);
   restDay(S);
+  const body=updateBody(S);
   const gain={}; KEYS.forEach(kk=>gain[kk]=S.stat[kk]-before[kk]);
-  return {events:evs,gain,fatD:S.fat-before.fat};
+  return {events:evs,gain,fatD:S.fat-before.fat,body};
 }
 function endWeek(S){
   S.wy++; const msgs=[];
@@ -544,8 +641,8 @@ function autoMenu(S){
   return best*4+lvl+1;
 }
 
-const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,offers,enterStage,retire,careerScore,autoMenu,
-  cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
-  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay};
+const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,offers,enterStage,retire,careerScore,autoMenu,
+  cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
+  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,planRaces,runSlot,heatOf};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;
 })(this);
