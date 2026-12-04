@@ -56,10 +56,37 @@ function fmt(sec,ev){
   return `${m}:${s.toFixed(2).padStart(5,"0")}`;
 }
 
-/* ---------------------------------------------------------------- growth curve (new): age-dependent ceiling.
- * cap = potential + AGE_OFF(age) + capBonus.  Puberty growth makes JH/HS stats rise fast, peak 24–29, decline after 30. */
+/* ---------------------------------------------------------------- growth curve: age-dependent ceiling, reshaped per hidden type.
+ * cap = potential + AGE_OFF(age, type) + capBonus.  普通 peaks 26–29; 早熟 earlier and a little lower; 晩成 later and a little higher. */
 const AGE_OFF=[[12,-950],[12.5,-830],[13,-700],[14,-470],[15,-320],[16,-275],[17,-215],[18,-165],[19,-120],[20,-85],[21,-58],[22,-38],[23,-22],[24,-10],[25,-3],[26,0],[29,0],[30,-8],[31,-20],[32,-36],[33,-56],[34,-80],[35,-110],[36,-150],[38,-240]];
-function ageOff(a){ for(let i=1;i<AGE_OFF.length;i++){ if(a<=AGE_OFF[i][0]){ const [a0,v0]=AGE_OFF[i-1],[a1,v1]=AGE_OFF[i]; return v0+(v1-v0)*clamp((a-a0)/(a1-a0),0,1);} } return AGE_OFF[AGE_OFF.length-1][1]; }
+function interpOff(tab,a){ for(let i=1;i<tab.length;i++){ if(a<=tab[i][0]){ const [a0,v0]=tab[i-1],[a1,v1]=tab[i]; return v0+(v1-v0)*clamp((a-a0)/(a1-a0),0,1);} } return tab[tab.length-1][1]; }
+const GROWTH={
+  normal:{id:"normal",name:"普通",blurb:"堅実に伸び、二十代半ばで頂点を迎える型。",
+    weight:0.50,mult:[14,7,3,2],off:AGE_OFF,
+    hints:{1:["高校は層が厚い。着実に積み上げろ。","土台はできている。高校の練習についていけ。"],
+           2:["大学は自己管理だ。今までの延長で伸びるとは限らない。","四年間、計画的にやれ。"]}},
+  early:{id:"early",name:"早熟",blurb:"中学で大きく伸び、高校以降は伸びが緩やか。ピークは少し早く、頂点はやや控えめ。",
+    weight:0.20,mult:[16,5.5,2.2,1.8],
+    off:[[12,-920],[12.5,-790],[13,-650],[14,-420],[15,-270],[16,-225],[17,-185],[18,-155],[19,-125],[20,-100],[21,-75],[22,-55],[23,-28],[24,-14],[25,-8],[26,-8],[27,-14],[28,-24],[29,-36],[30,-52],[31,-74],[32,-100],[33,-130],[34,-165],[35,-205],[36,-255],[38,-345]],
+    hints:{1:["成長が早かった分、ここからが勝負だ。","中学の勢いは本物だった。高校ではみんな伸びてくる。"],
+           2:["大学でも同じようには伸びないと思え。","これまで通りにやれば伸びる、とは限らない。"]}},
+  late:{id:"late",name:"晩成",blurb:"中学では地味でも、高校後半から大学で大きく伸び、ピークは遅め。",
+    weight:0.20,mult:[11,8,4.5,2.4],
+    off:[[12,-980],[12.5,-900],[13,-790],[14,-560],[15,-390],[16,-340],[17,-250],[18,-185],[19,-125],[20,-75],[21,-38],[22,-16],[23,-4],[24,3],[25,7],[26,8],[27,8],[28,8],[29,7],[30,3],[31,-6],[32,-20],[33,-38],[34,-60],[35,-88],[36,-122],[38,-205]],
+    hints:{1:["お前はまだ伸びる体だ。焦るな。","今は目立たなくても、体はこれからだ。"],
+           2:["大学で一段上がる選手がいる。お前もその口かもしれない。","まだ伸びしろがある。ここからが本番だ。"]}},
+  wave:{id:"wave",name:"波あり",blurb:"中学で頭角を現し、高校で一時停滞したのち、大学で再加速する型。",
+    weight:0.10,mult:[15,5,4.5,2],
+    off:[[12,-940],[12.5,-810],[13,-670],[14,-440],[15,-285],[16,-270],[17,-245],[18,-200],[19,-150],[20,-85],[21,-40],[22,-18],[23,-5],[24,0],[25,2],[26,2],[29,2],[30,-6],[31,-18],[32,-34],[33,-54],[34,-78],[35,-108],[36,-148],[38,-238]],
+    hints:{1:["高校は我慢の時期になるかもしれない。","今のまま直線では行かないぞ。体の様子をよく見ろ。"],
+           2:["大学で再爆発する選手はいる。諦めるな。","ここから巻き返せる体に見える。"]}}
+};
+function growthOf(S){ const id=(S&&S.growth)||"normal"; return GROWTH[id]||GROWTH.normal; }
+function ensureGrowth(S){ if(S&&!S.growth){ S.growth="normal"; S.growthJit=0; } return S; }
+function rollGrowth(o){ if(o&&o.growth) return o.growth; const r=rnd(); if(r<0.50) return "normal"; if(r<0.70) return "early"; if(r<0.90) return "late"; return "wave"; }
+function ageOff(a,S){ ensureGrowth(S); let v=interpOff(growthOf(S).off,a); v+=(S&&S.growthJit)||0; return v; }
+function stageMult(S){ ensureGrowth(S); return growthOf(S).mult[stageOf(S.y)]; }
+function growthHint(S,to){ const arr=growthOf(S).hints&&growthOf(S).hints[to]; if(!arr||!arr.length) return ""; const i=Math.abs(((S.growthJit||0)*13)|0)+to; return "監督：「"+arr[i%arr.length]+"」"; }
 const STAGES=[
   {id:"jh",name:"中学生編",years:3,grade:["中1","中2","中3"],mult:14},
   {id:"hs",name:"高校生編",years:3,grade:["高1","高2","高3"],mult:7},
@@ -70,7 +97,7 @@ function stageOf(y){ if(y<3) return 0; if(y<6) return 1; if(y<10) return 2; retu
 function gradeLabel(S){ const st=stageOf(S.y); if(st<3) return STAGES[st].grade[S.y-[0,3,6][st]]; return `実業団${S.y-9}年目`; }
 function age(S){ return 12.5+S.y+S.wy/48; }
 const KEYS=["spd","sta","men"];
-function cap(S,key){ return Math.min(500,S.pot[key]+ageOff(age(S))+Math.min(15,S.capB[key])); }
+function cap(S,key){ return Math.min(500,S.pot[key]+ageOff(age(S),S)+Math.min(15,S.capB[key])); }
 
 /* ---------------------------------------------------------------- display scale */
 function disp(v){ return Math.round(clamp((v+1000)/1.5,0,1000)); }
@@ -157,7 +184,10 @@ function newGame(o){
   const base=130+tal*340;
   const pot={spd:base,sta:base,men:base-10+rnd()*20};
   if(type==="スピード型"){pot.spd+=25;pot.sta-=20;} if(type==="スタミナ型"){pot.sta+=25;pot.spd-=20;}
+  const growth=rollGrowth(o);
+  const growthJit=o.growthJit!=null?o.growthJit:(growth==="normal"?(rnd()-0.5)*4:(rnd()-0.5)*12);
   const S={ver:3,name:o.name||"ヒナタ",pref:o.pref||"静岡",type,talent:tal,pers:o.pers!=null?o.pers:Math.floor(rnd()*5),
+    growth,growthJit,
     y:0,wy:0,pot,capB:{spd:0,sta:0,men:0},stat:{},
     fat:10,c22:0,h18:40,injD:0,last:0,rep:0,
     pb:{},titles:[],history:[],log:[],flags:{},team:{},stageSeen:{},
@@ -187,7 +217,7 @@ function trainDay(S,menu){
   if(injured||menu==="rest"||menu==="rehab"){ restDay(S); return; }
   if(menu==="adjust"){ S.fat=Math.max(0,S.fat-10); if(S.c22>0) S.c22-=1; S.last=0; S.rep=0; dailyMisc(S); return; }
   const m=menu, cat=Math.floor((m-1)/4), lvl=(m-1)%4, key=KEYS[cat];
-  const mult=STAGES[stageOf(S.y)].mult;
+  const mult=stageMult(S);
   const st=S.stat[key];
   const berut=Math.floor((lvl*100+stageBaseCeil(S,key)-st)/5);
   let b2=clamp(berut,0,60); if(S.last===0) b2=Math.floor(b2/3);
@@ -693,7 +723,8 @@ function offers(S,to){
     list.push({tier:"B",label:"中堅実業団"}); list.push({tier:"C",label:"市民ランナーとクラブチームで競技継続"}); }
   return list;
 }
-function enterStage(S,to,tier){ S.team=makeTeam(S,to,tier); if(to===2) S.team.seed=(tier==="S"||tier==="A"); addLog(S,`${STAGES[to].name}スタート：${S.team.name}（チーム力${tier}）に入った。`); }
+function enterStage(S,to,tier){ S.team=makeTeam(S,to,tier); if(to===2) S.team.seed=(tier==="S"||tier==="A"); addLog(S,`${STAGES[to].name}スタート：${S.team.name}（チーム力${tier}）に入った。`);
+  const hint=growthHint(S,to); if(hint){ addLog(S,hint); S.lastHint=hint; } }
 function retire(S,why){ S.retired=true; S.over=true; addLog(S,`現役引退。${why||""}`); }
 function careerScore(S){ let sc=0; S.titles.forEach(t=>{ sc+= /世界/.test(t)?500:/優勝|区間賞/.test(t)?(/全国|全中|インターハイ|HAGONE|日本選手権|元日|都大路|インカレ|代表/.test(t)?120:40):30; }); Object.keys(S.pb).forEach(k=>sc+=10); return sc; }
 function nationalRank(S,ev){ // estimated ranking of current PB vs research tables (JH 1500 / HS 1500,5000)
@@ -718,7 +749,7 @@ function autoMenu(S){
   return best*4+lvl+1;
 }
 
-const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,overnight,meetShort,offers,enterStage,retire,careerScore,autoMenu,
+const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,overnight,meetShort,offers,enterStage,retire,careerScore,autoMenu,GROWTH,growthOf,ensureGrowth,rollGrowth,growthHint,ageOff,stageMult,interpOff,
   cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
   CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,menuFatigue,runRace,HEAT_FAT,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;

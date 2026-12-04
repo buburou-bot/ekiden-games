@@ -10,7 +10,7 @@ const R=window.RaceFX;
 function show(id){ document.querySelectorAll(".scr").forEach(s=>s.classList.toggle("on",s.id===id)); window.scrollTo(0,0); paintBg(id); }
 function toast(msg,ms){ const t=$("toast"); t.innerHTML=msg; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display="none",ms||2200); }
 function save(){ if(S) try{ localStorage.setItem(SAVE_KEY,JSON.stringify(S)); }catch(e){} }
-function load(){ try{ const j=localStorage.getItem(SAVE_KEY); return j?JSON.parse(j):null; }catch(e){ return null; } }
+function load(){ try{ const j=localStorage.getItem(SAVE_KEY); if(!j) return null; const s=JSON.parse(j); if(s) CR.ensureGrowth(s); return s; }catch(e){ return null; } }
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>show(b.dataset.go));
 const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]);
 
@@ -279,7 +279,8 @@ function stageScreen(from,to){
     const of=CR.offers(S,to); let sel=0;
     $("stSub").textContent=`${CR.STAGES[from].name} 修了`; $("stName").textContent=CR.STAGES[to].name;
     const pb=Object.keys(S.pb).map(k=>`${CR.EVNAME[k]} ${CR.fmt(S.pb[k].t,k)}`).join(" / ");
-    $("stBody").innerHTML=`<div class="muted">これまでの自己ベスト</div><div style="font-weight:700;margin-bottom:6px">${esc(pb||"なし")}</div><div class="muted">${to===1?"進学先を選ぼう（中学の記録・実績で声がかかる学校が変わる）":to===2?"大学を選ぼう（スポーツ推薦の声）":"卒業後の進路を選ぼう"}</div>`;
+    const hint=CR.growthHint(S,to);
+    $("stBody").innerHTML=`<div class="muted">これまでの自己ベスト</div><div style="font-weight:700;margin-bottom:6px">${esc(pb||"なし")}</div>${hint?`<div class="coach">${esc(hint)}</div>`:""}<div class="muted">${to===1?"進学先を選ぼう（中学の記録・実績で声がかかる学校が変わる）":to===2?"大学を選ぼう（スポーツ推薦の声）":"卒業後の進路を選ぼう"}</div>`;
     const draw=()=>{ $("stOffers").innerHTML=of.map((o,i)=>`<div class="offer ${i===sel?"sel":""}" data-i="${i}"><b>${esc(o.label)}</b></div>`).join(""); $("stOffers").querySelectorAll(".offer").forEach(d=>d.onclick=()=>{ sel=+d.dataset.i; draw(); }); };
     draw(); show("s-stage");
     const go=()=>{ CR.enterStage(S,to,of[sel].tier); save(); paintBg(); res(); };
@@ -291,7 +292,10 @@ function retireAsk(){ return new Promise(res=>{ if(window.__autoplay){ res(CR.ag
 function endScreen(){
   const sc=CR.careerScore(S); const rank=sc>=1500?"レジェンド":sc>=800?"名ランナー":sc>=400?"全国区ランナー":sc>=150?"県の名選手":"走ることを愛した人";
   const pb=["1500","3000","5000","10000","half","full"].filter(k=>S.pb[k]).map(k=>`<tr><td>${CR.EVNAME[k]}</td><td class="t"><b>${CR.fmt(S.pb[k].t,k)}</b></td><td class="muted">${esc(S.pb[k].when)}</td></tr>`).join("");
-  $("endBody").innerHTML=`<div style="text-align:center"><div class="muted">${esc(S.name)} / ${esc(S.pref)}出身 / ${CR.PERSONALITY[S.pers]}</div><div style="font-size:26px;font-weight:900;color:var(--red);margin:6px 0">称号：${rank}</div><div class="muted">キャリアスコア ${sc}</div></div>
+  CR.ensureGrowth(S);
+  const g=CR.growthOf(S);
+  $("endBody").innerHTML=`<div style="text-align:center"><div class="muted">${esc(S.name)} / ${esc(S.pref)}出身 / ${CR.PERSONALITY[S.pers]}</div><div style="font-size:26px;font-weight:900;color:var(--red);margin:6px 0">称号：${rank}</div><div class="muted">キャリアスコア ${sc}</div>
+   <div class="coach" style="text-align:left;margin-top:12px"><b>成長の型：${esc(g.name)}</b><div class="muted" style="margin-top:4px">${esc(g.blurb)}</div></div></div>
    <h3 style="margin-top:10px">自己ベスト</h3><table class="res">${pb}</table>
    <h3 style="margin-top:10px">主な実績（${S.titles.length}）</h3><div class="log" style="max-height:260px">${S.titles.map(t=>"🏅 "+esc(t)).join("<br>")||"—"}</div>`;
   localStorage.removeItem(SAVE_KEY); $("toast").style.display="none"; show("s-end");
@@ -304,5 +308,5 @@ $("bCont").onclick=()=>{ const s=load(); if(!s){ toast("セーブデータがあ
 $("bHow").onclick=()=>{ const h=$("howTxt"); h.style.display=h.style.display==="none"?"block":"none"; };
 initNew(); $("bCont").disabled=!load(); paintBg(); titleLoop();
 // test hooks
-window.__game={get S(){return S;}, set S(v){S=v;}, renderHome, advance, show, save, setMenu:v=>{menuSel=v;}, setAuto:v=>{autoMode=v; if(v) menuSel=CR.autoMenu(S);}, get busy(){return busy;}};
+window.__game={get S(){return S;}, set S(v){S=v;}, renderHome, advance, show, save, endScreen, stageScreen, setMenu:v=>{menuSel=v;}, setAuto:v=>{autoMode=v; if(v) menuSel=CR.autoMenu(S);}, get busy(){return busy;}};
 })();
