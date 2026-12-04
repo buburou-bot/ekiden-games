@@ -9,7 +9,7 @@
 <link rel="icon" href="data:,">
 <title>駅伝ライフ 〜中学から実業団まで〜</title>
 <style>
-@font-face{font-family:"EkidenJP";src:url("fonts/NotoSansJP-subset.otf?v=9") format("opentype");font-display:swap;}
+@font-face{font-family:"EkidenJP";src:url("fonts/NotoSansJP-subset.otf?v=10") format("opentype");font-display:swap;}
 :root{--navy:#123a7a;--navy2:#0b2550;--red:#e4262c;--gold:#ffd23f;--paper:#fffdf7;--ink:#1d2433;--sub:#5b6680;--line:#e3e6ee;--ok:#1f9d55;--warn:#e08a00;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#0b2550;color:var(--ink);font-family:"EkidenJP","Hiragino Sans","Noto Sans CJK JP","Yu Gothic",sans-serif;}
@@ -51,6 +51,14 @@ h1,h2,h3{margin:0}
 .stl span:last-child{color:var(--sub);font-weight:500}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .kv{background:#f3f6fc;border-radius:10px;padding:6px 8px;font-size:12px}.kv b{display:block;font-size:15px;color:var(--ink)}
+.grades{display:flex;gap:8px;margin-top:10px}
+.gcell{flex:1;text-align:center;background:#f3f6fc;border-radius:12px;padding:8px 4px 6px}
+.glab{display:block;font-size:11px;color:var(--sub);letter-spacing:.12em}
+.gmark{display:block;font-size:28px;font-weight:900;line-height:1.15;margin-top:2px}
+.gmark.S{color:#c9a227}.gmark.A{color:#d12c2c}.gmark.B{color:#e07010}.gmark.C{color:#2a8a4a}
+.gmark.D{color:#2a5faa}.gmark.E,.gmark.F,.gmark.G{color:#5c6470}
+.grades-line{margin-top:8px;font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--ink)}
+
 .menu{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
 .menu button{border:0;border-radius:10px;padding:8px 2px;font:700 13px "EkidenJP",sans-serif;background:#eef2fa;color:var(--navy)}
 .menu button.sel{background:var(--navy);color:#fff;box-shadow:0 0 0 2px var(--gold) inset}
@@ -94,7 +102,7 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px
       <button class="btn ghost sm" id="bHow">遊び方</button>
       <div class="muted" id="howTxt" style="display:none;line-height:1.7">
         1週間ずつ練習メニューを選び、能力を伸ばして大会に挑みます。<br>
-        ・<b>スピ/スタ/精神 1〜4</b>：数字が大きいほど高負荷（伸びるが疲れる）。原作「駅伝部ゲーム３」の練習計算をそのまま使っています。<br>
+        ・<b>スピ/スタ/精神 1〜4</b>：数字が大きいほど高負荷（伸びるが疲れる）。原作「駅伝部ゲーム３」の練習計算をそのまま使っています。<br>        ・能力（スピ・スタ・精神）は <b>S〜G</b> のアルファベットだけで表示します。数字や上限は出ません。<br>
         ・<b>調整</b>：疲労を抜く。大会前の週におすすめ。<b>休養</b>：完全休養。<br>
         ・疲労が溜まるとレースで遅くなり、故障しやすくなります。<br>
         ・中学：地区→県→<b>全中</b>（1500m/3000m、標準記録 or 県優勝）と駅伝。<br>
@@ -129,7 +137,7 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px
       <div class="prof"><canvas id="portrait" width="168" height="192"></canvas>
         <div style="flex:1"><div class="nm" id="hName">ヒナタ</div><div class="muted" id="hMeta"></div>
           <div style="margin-top:4px" id="hState"></div></div></div>
-      <div style="margin-top:8px;display:none" id="hStats"></div>
+      <div class="grades" id="hStats"></div>
       <div class="grid2" style="display:none" id="hPred"></div>
     </div>
     <div class="card">
@@ -192,9 +200,9 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px
   </section>
 </div>
 <div class="toast" id="toast"></div>
-<script src="names.js?v=9"></script>
-<script src="engine.js?v=9"></script>
-<script src="race.js?v=9"></script>
-<script src="ui.js?v=9"></script>
+<script src="names.js?v=10"></script>
+<script src="engine.js?v=10"></script>
+<script src="race.js?v=10"></script>
+<script src="ui.js?v=10"></script>
 </body>
 </html>

@@ -102,6 +102,9 @@ function cap(S,key){ return Math.min(500,S.pot[key]+ageOff(age(S),S)+Math.min(15
 /* ---------------------------------------------------------------- display scale */
 function disp(v){ return Math.round(clamp((v+1000)/1.5,0,1000)); }
 function rankLetter(v){ const d=disp(v); return d>=900?"S":d>=800?"A":d>=700?"B":d>=600?"C":d>=500?"D":d>=400?"E":d>=300?"F":"G"; }
+const STAT_LABELS={spd:"スピ",sta:"スタ",men:"精神"};
+function gradesOf(S){ const g={}; KEYS.forEach(k=>g[k]=rankLetter(S.stat[k])); return g; }
+function gradesLine(S){ const g=gradesOf(S); return KEYS.map(k=>STAT_LABELS[k]+" "+g[k]).join(" / "); }
 
 /* ---------------------------------------------------------------- calendar */
 const MONTHS=[4,5,6,7,8,9,10,11,12,1,2,3];
@@ -750,7 +753,7 @@ function autoMenu(S){
 }
 
 const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,overnight,meetShort,offers,enterStage,retire,careerScore,autoMenu,GROWTH,growthOf,ensureGrowth,rollGrowth,growthHint,ageOff,stageMult,interpOff,
-  cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
+  cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,STAT_LABELS,gradesOf,gradesLine,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
   CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,menuFatigue,runRace,HEAT_FAT,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;
 })(this);

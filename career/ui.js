@@ -73,7 +73,9 @@ function renderHome(){
   const cond=CR.condLabel(S); const cc={絶好調:"gold",好調:"ok",普通:"",不調:"red",絶不調:"red"}[cond];
   const bod=CR.bodyState(S);
   $("hState").innerHTML=`<span class="tag ${cc}">調子：${cond}</span><span class="tag ${S.fat>60?"red":S.fat>35?"gold":"ok"}">疲労 ${Math.round(S.fat)}</span><span class="tag ${bod.tag}">体：${bod.label}</span>`;
-  $("hStats").innerHTML="";
+  const gr=CR.gradesOf(S);
+  $("hStats").style.display="";
+  $("hStats").innerHTML=CR.KEYS.map(k=>`<div class="gcell"><span class="glab">${CR.STAT_LABELS[k]}</span><span class="gmark ${gr[k]}">${gr[k]}</span></div>`).join("");
   $("hPred").innerHTML="";
   renderMenu();
   // events
@@ -140,7 +142,7 @@ function bindInstr(def){
 }
 function eventStateLine(){
   const bod=CR.bodyState(S);
-  return `<div style="margin-top:6px"><span class="tag ${{絶好調:"gold",好調:"ok",普通:"",不調:"red",絶不調:"red"}[CR.condLabel(S)]}">調子：${CR.condLabel(S)}</span><span class="tag ${S.fat>60?"red":S.fat>35?"gold":"ok"}">疲労 ${Math.round(S.fat)}</span><span class="tag ${bod.tag}">体：${bod.label}</span></div>`;
+  return `<div class="grades-line">${esc(CR.gradesLine(S))}</div><div style="margin-top:6px"><span class="tag ${{絶好調:"gold",好調:"ok",普通:"",不調:"red",絶不調:"red"}[CR.condLabel(S)]}">調子：${CR.condLabel(S)}</span><span class="tag ${S.fat>60?"red":S.fat>35?"gold":"ok"}">疲労 ${Math.round(S.fat)}</span><span class="tag ${bod.tag}">体：${bod.label}</span></div>`;
 }
 function dayLabel(e,slot){
   if(!slot||!slot.ev) return "";
@@ -308,5 +310,5 @@ $("bCont").onclick=()=>{ const s=load(); if(!s){ toast("セーブデータがあ
 $("bHow").onclick=()=>{ const h=$("howTxt"); h.style.display=h.style.display==="none"?"block":"none"; };
 initNew(); $("bCont").disabled=!load(); paintBg(); titleLoop();
 // test hooks
-window.__game={get S(){return S;}, set S(v){S=v;}, renderHome, advance, show, save, endScreen, stageScreen, setMenu:v=>{menuSel=v;}, setAuto:v=>{autoMode=v; if(v) menuSel=CR.autoMenu(S);}, get busy(){return busy;}};
+window.__game={get S(){return S;}, set S(v){S=v;}, renderHome, advance, show, save, endScreen, stageScreen, fillEventScreen, setMenu:v=>{menuSel=v;}, setAuto:v=>{autoMode=v; if(v) menuSel=CR.autoMenu(S);}, get busy(){return busy;}};
 })();
