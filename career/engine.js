@@ -159,7 +159,7 @@ function newGame(o){
   if(type==="スピード型"){pot.spd+=25;pot.sta-=20;} if(type==="スタミナ型"){pot.sta+=25;pot.spd-=20;}
   const S={ver:3,name:o.name||"ヒナタ",pref:o.pref||"静岡",type,talent:tal,pers:o.pers!=null?o.pers:Math.floor(rnd()*5),
     y:0,wy:0,pot,capB:{spd:0,sta:0,men:0},stat:{},
-    fat:10,c22:0,h18:60,injD:0,last:0,rep:0,
+    fat:10,c22:0,h18:40,injD:0,last:0,rep:0,
     pb:{},titles:[],history:[],log:[],flags:{},team:{},stageSeen:{},
     over:false,retired:false};
   KEYS.forEach(kk=>S.stat[kk]=cap(S,kk)-60-rnd()*40);
@@ -211,7 +211,12 @@ function trainDay(S,menu){
   S.last=m;
   const hard=(ORIG.matahue[m]-0.6+berut/10)>5;
   if(S.rep>4 && hard){ const a=rnd(); if(a<0.05) S.capB[key]+=(S.capB[key]<25?5:2); else if(a<0.1) S.stat[key]+=Math.floor(cap(S,key)-S.stat[key])/100; }
-  injuryCheck(S); dailyMisc(S);
+  // Original day: itigun → rezohantei → kegahantei(actual mahiro). kojiren case 1
+  // also calls kegahantei with mahiro=9; we skip that second roll so light
+  // level-3 weeks aren't double-charged, but we do keep kojiren's 10% h18−2
+  // in dailyMisc and the mahiro<5 / mahiro>=5 wear branches on this check.
+  injuryCheck(S, add);
+  dailyMisc(S);
 }
 function restDay(S){ // yasumiire
   S.fat-=24; const r=Math.floor(rnd()*100);
@@ -220,13 +225,20 @@ function restDay(S){ // yasumiire
   if(S.c22>30) S.c22-=5; else if(S.c22<-30) S.c22+=5;
   S.last=0; S.rep=0; dailyMisc(S);
 }
-function injuryCheck(S){ // kegahantei (healthy branch)
+function injuryCheck(S,mahiro){ // kegahantei (healthy branch), mahiro from itigun or 9 from kojiren
   if(S.h18<=59||S.h18>119) return;
   const meru=rnd(), f=S.fat;
   let sev=null;
   if(meru<f/250000) sev=[180,120,"疲労骨折（全治4か月）"]; else if(meru<f/100000) sev=[180,60,"疲労骨折（全治2か月）"];
   else if(meru<f/50000) sev=[160,30,"肉離れ（全治1か月）"]; else if(meru<f/20000) sev=[130,14,"足首の故障（全治2週間）"];
-  if(sev){ S.h18=sev[0]; S.injD=sev[1]; S.injName=sev[2]; S.injCount=(S.injCount||0)+1; addLog(S,`⚠ 故障発生：${sev[2]}`); }
+  if(sev){ S.h18=sev[0]; S.injD=sev[1]; S.injName=sev[2]; S.injCount=(S.injCount||0)+1; addLog(S,`⚠ 故障発生：${sev[2]}`); return; }
+  // Missing from earlier ports: light training can ease wear, hard training can raise it.
+  // Original (frame_19): if mahiro<5 and fat<30, 20% h18−5; else if mahiro>=5, 1% bump (cap 110).
+  if((mahiro==null?0:mahiro)<5){
+    if(f<30 && meru<0.2) S.h18=Math.max(20,S.h18-5);
+  } else if(meru<0.01){
+    S.h18=S.h18<100?S.h18+10:110;
+  }
 }
 function dailyMisc(S){ // kojiren case 1 (normal day) + tyouseiire
   const r=Math.floor(rnd()*100);
@@ -256,16 +268,19 @@ const BODY={
 function bodyScore(S){
   if(S.h18>119) return 999;
   const inCheck=S.h18>=60 && S.h18<=119;
-  const wear=inCheck?(S.h18-60)*0.8:0;
+  // Wear from being in the kegahantei band (h18 60–119) is the real risk,
+  // even when fatigue looks low. Out of the band, only fatigue weighs.
+  const wear=inCheck?20+(S.h18-60)*0.8:0;
   return S.fat+wear;
 }
 function bodyState(S){
   if(S.h18>119) return BODY.inj;
-  const sc=bodyScore(S);
   const inCheck=S.h18>=60 && S.h18<=119;
-  if(inCheck && sc>=80) return BODY.risk;
-  if(sc>=52) return BODY.sore;
-  if(sc>=28) return BODY.heavy;
+  const sc=bodyScore(S);
+  // 元気 only when out of the injury-check band and fatigue is low.
+  if(inCheck && (S.fat>=50 || S.h18>=90 || sc>=80)) return BODY.risk;
+  if(inCheck && (S.fat>=30 || S.h18>=80 || sc>=52)) return BODY.sore;
+  if(inCheck || sc>=28) return BODY.heavy;
   return BODY.ok;
 }
 function updateBody(S,quiet){
@@ -283,16 +298,18 @@ function updateBody(S,quiet){
  * the imasiba roll, but 平常心 ignored the instruction table — these multipliers
  * make 飛ばせ / 抑えろ matter for every personality, which is what the player sees. */
 const INTENT={
-  0:{t:1,    f:1,    extra:0},   // フリー（タイムは素の走り、指示テーブルは性格どおり）
-  1:{t:0.988,f:1.45, extra:8},   // 飛ばせ：約1.2%速、疲労多め（決勝に残る）
+  0:{t:1,    f:1,    extra:0},   // フリー：v3.1 と同じ疲労
+  1:{t:0.988,f:1.2,  extra:3},   // 飛ばせ：約1.2%速、疲労は普通のやや上（以前の +8 と ×1.45 は過大）
   2:{t:1,    f:1,    extra:0},   // 普通に
-  3:{t:1.014,f:0.60, extra:0}    // 抑えろ：約1.4%遅、疲労少なめ（予選落ちのリスク）
+  3:{t:1.014,f:0.60, extra:0}    // 抑えろ：約1.4%遅、疲労少なめ
 };
+const HEAT_FAT=0.6; // 予選は決勝の約 60% のレース疲労（普通に）
 
 /* ---------------------------------------------------------------- race (port of frame_100 + sijiire) */
 function effStats(S){ const kh=Math.max(-15,(S.fat>20?(S.fat-20)*2:0)+S.c22+injPen(S)); const m=v=>Math.min(500,v-kh); return {sp:m(S.stat.spd),st:m(S.stat.sta),me:m(S.stat.men)}; }
 function predict(S,ev,fresh){ const e=fresh?{sp:S.stat.spd,st:S.stat.sta,me:S.stat.men}:effStats(S); return baseTime(ev,e.sp,e.st,e.me)*1.01; }
-function runRace(S,ev,instr){
+function runRace(S,ev,instr,opt){
+  opt=opt||{};
   const e=effStats(S); const b=baseTime(ev,e.sp,e.st,e.me);
   const majis=Math.floor(rnd()*5); let ima;
   const pf=clamp(Math.floor((S.h18-30)/30),1,4);
@@ -313,7 +330,9 @@ function runRace(S,ev,instr){
   if(h===1){ addFat=Math.floor(8+kmF/2); S.c22+=Math.floor(rnd()*11)-5; }
   else if(h===2){ addFat=Math.floor(16+kmF); S.c22+=Math.floor(rnd()*11)-5; }
   else { addFat=Math.floor(24+kmF*2.5); S.c22+=10; }
-  S.fat+=Math.max(1, Math.round(addFat*it.f)+(it.extra||0));
+  let add=Math.max(1, Math.round(addFat*it.f)+(it.extra||0));
+  if(opt.heat) add=Math.max(1, Math.round(add*HEAT_FAT));
+  S.fat+=add;
   if(ORIG.kegan[ima]>=3 && S.h18<=119 && rnd()<(S.fat-40)/400){ S.h18=130; S.injD=14; S.injName="レース中の故障（全治2週間）"; S.injCount=(S.injCount||0)+1; addLog(S,"⚠ レースで脚を痛めた（全治2週間）"); }
   dailyMisc(S);
   updateBody(S);
@@ -389,7 +408,7 @@ let STAGEOFF=0;
 function raceOne(S,evDef,r,instr,title){
   STAGEOFF=stageOf(S.y);
   const field=buildField(S,r);
-  const res=runRace(S,r.ev,instr);
+  const res=runRace(S,r.ev,instr,{heat:title==="予選"});
   const rows=mkRows(field,res.t,r.ev); rows.forEach(x=>{ if(x.player){ x.name=S.name; x.team=S.team.name; } });
   const me=rows.find(x=>x.player);
   const pbMsg=setPB(S,r.ev,res.t,evDef.name);
@@ -701,6 +720,6 @@ function autoMenu(S){
 
 const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,overnight,meetShort,offers,enterStage,retire,careerScore,autoMenu,
   cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
-  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,menuFatigue,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
+  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,menuFatigue,runRace,HEAT_FAT,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;
 })(this);
