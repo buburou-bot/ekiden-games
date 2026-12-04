@@ -175,6 +175,13 @@ function addLog(S,msg){ S.log.unshift(`[${gradeLabel(S)} ${weekLabel(S.wy)}] ${m
 
 /* ---------------------------------------------------------------- daily training (port of itigun + rezohantei + kegahantei + kojiren) */
 function stageBaseCeil(S,key){ return cap(S,key)-220; } // replaces the fixed 280 of itigun
+function menuFatigue(m,berut,atCap){
+  const lvl=(m-1)%4;
+  if(atCap) return [1,2,3,5][lvl]; // levels 1–4, at/above cap; never uses the mah>5 jump
+  let mah=ORIG.matahue[m]-0.6+berut/10;
+  mah=mah>5?Math.ceil(mah*3-10):Math.ceil(mah);
+  return Math.max(1, mah);
+}
 function trainDay(S,menu){
   const injured=S.h18>119;
   if(injured||menu==="rest"||menu==="rehab"){ restDay(S); return; }
@@ -184,23 +191,26 @@ function trainDay(S,menu){
   const st=S.stat[key];
   const berut=Math.floor((lvl*100+stageBaseCeil(S,key)-st)/5);
   let b2=clamp(berut,0,60); if(S.last===0) b2=Math.floor(b2/3);
-  // Growth only while under the current cap. Fatigue uses the menu's inherent
-  // load, not remaining headroom — otherwise berut goes negative at the cap
-  // and the session recovers fatigue instead of adding it.
+  // Growth only while under the current cap. Below the cap, fatigue is the
+  // original mahiro from berut (clamped to at least +1, so training never
+  // recovers fatigue). At the cap, berut can go negative and the old inherent
+  // floor (15/30/45/60) pushed mah>5 and exploded to ~11/day; instead use a
+  // small per-level floor of 1/2/3/5, about what the original gives just
+  // below the cap. That floor is applied directly and never fed into the
+  // mah>5 → *3-10 jump.
   const atCap=st>=cap(S,key)-0.5;
   if(!atCap){
     S.stat[key]=Math.min(cap(S,key), S.stat[key]+b2/100*mult);
     if(S.h18<60 && rnd()<0.05){ S.stat[key]=Math.min(cap(S,key), S.stat[key]+b2*(S.stat[key]<cap(S,key)-100?6:2)/100*Math.sqrt(mult)); S.h18+=10; S.boosts=(S.boosts||0)+1; }
     KEYS.forEach(o=>{ if(o!==key && S.stat[o]<lvl*100+stageBaseCeil(S,o)-130 && S.stat[o]<S.stat[key]-50) S.stat[o]=Math.min(cap(S,o), S.stat[o]+Math.floor(b2/5)/100*mult); });
   }
-  const inherent=Math.floor((lvl+1)*15); // 15/30/45/60 for levels 1–4
-  const berutFat=Math.max(berut, inherent);
-  let mah=ORIG.matahue[m]-0.6+berutFat/10; mah=mah>5?Math.ceil(mah*3-10):Math.ceil(mah);
-  S.fat+=Math.max(1, mah);
-  // rezohantei: repeated hard menu raises the ceiling
+  const add=menuFatigue(m,berut,atCap);
+  S.fat+=add;
+  // rezohantei: repeated hard menu raises the ceiling (uses real berut, not the cap floor)
   if(S.last===m) S.rep++; else S.rep=1;
   S.last=m;
-  if(S.rep>4 && mah>5){ const a=rnd(); if(a<0.05) S.capB[key]+=(S.capB[key]<25?5:2); else if(a<0.1) S.stat[key]+=Math.floor(cap(S,key)-S.stat[key])/100; }
+  const hard=(ORIG.matahue[m]-0.6+berut/10)>5;
+  if(S.rep>4 && hard){ const a=rnd(); if(a<0.05) S.capB[key]+=(S.capB[key]<25?5:2); else if(a<0.1) S.stat[key]+=Math.floor(cap(S,key)-S.stat[key])/100; }
   injuryCheck(S); dailyMisc(S);
 }
 function restDay(S){ // yasumiire
@@ -691,6 +701,6 @@ function autoMenu(S){
 
 const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,planRaces,runSlot,overnight,meetShort,offers,enterStage,retire,careerScore,autoMenu,
   cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,bodyState,bodyScore,updateBody,BODY,INTENT,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
-  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
+  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay,menuFatigue,planRaces,runSlot,heatOf,overnight,maybeOvernight,assignDays,meetShort,NIGHT_FAT};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;
 })(this);
