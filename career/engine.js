@@ -184,11 +184,19 @@ function trainDay(S,menu){
   const st=S.stat[key];
   const berut=Math.floor((lvl*100+stageBaseCeil(S,key)-st)/5);
   let b2=clamp(berut,0,60); if(S.last===0) b2=Math.floor(b2/3);
-  S.stat[key]+=b2/100*mult;
-  if(S.h18<60 && rnd()<0.05){ S.stat[key]+=b2*(S.stat[key]<cap(S,key)-100?6:2)/100*Math.sqrt(mult); S.h18+=10; S.boosts=(S.boosts||0)+1; }
-  KEYS.forEach(o=>{ if(o!==key && S.stat[o]<lvl*100+stageBaseCeil(S,o)-130 && S.stat[o]<S.stat[key]-50) S.stat[o]+=Math.floor(b2/5)/100*mult; });
-  let mah=ORIG.matahue[m]-0.6+berut/10; mah=mah>5?Math.ceil(mah*3-10):Math.ceil(mah);
-  S.fat+=mah;
+  // Growth only while under the current cap. Fatigue uses the menu's inherent
+  // load, not remaining headroom — otherwise berut goes negative at the cap
+  // and the session recovers fatigue instead of adding it.
+  const atCap=st>=cap(S,key)-0.5;
+  if(!atCap){
+    S.stat[key]=Math.min(cap(S,key), S.stat[key]+b2/100*mult);
+    if(S.h18<60 && rnd()<0.05){ S.stat[key]=Math.min(cap(S,key), S.stat[key]+b2*(S.stat[key]<cap(S,key)-100?6:2)/100*Math.sqrt(mult)); S.h18+=10; S.boosts=(S.boosts||0)+1; }
+    KEYS.forEach(o=>{ if(o!==key && S.stat[o]<lvl*100+stageBaseCeil(S,o)-130 && S.stat[o]<S.stat[key]-50) S.stat[o]=Math.min(cap(S,o), S.stat[o]+Math.floor(b2/5)/100*mult); });
+  }
+  const inherent=Math.floor((lvl+1)*15); // 15/30/45/60 for levels 1–4
+  const berutFat=Math.max(berut, inherent);
+  let mah=ORIG.matahue[m]-0.6+berutFat/10; mah=mah>5?Math.ceil(mah*3-10):Math.ceil(mah);
+  S.fat+=Math.max(1, mah);
   // rezohantei: repeated hard menu raises the ceiling
   if(S.last===m) S.rep++; else S.rep=1;
   S.last=m;
@@ -366,11 +374,69 @@ const COURSES={
   hagone:{legs:[21.3,23.1,21.4,20.9,20.8,20.8,21.3,21.4,23.1,23.0],tab:CAL.hagone,N:21,ace:1,seedLine:10,title:"新春 HAGONE駅伝（10区間217.1km）"},
   newyear:{legs:[12.3,21.9,15.4,7.6,15.9,11.2,15.6],tab:CAL.newyear,N:37,ace:1,title:"元日 全日本実業団駅伝（7区間100km）"}
 };
+
+/* Split a rival team's total so the ace leg is faster than a plain Riegel
+ * share of the total. 都大路 2025: winning total 2:00:36, 1区 区間賞 28:20
+ * (equal-split 1区 would be ~29:26). Short legs are a little slower (younger / reserve runners). */
+function yearInStage(S){ const st=stageOf(S.y); return st===0?S.y:st===1?S.y-3:st===2?S.y-6:S.y-10; }
+function splitRivalLegs(C,tot){
+  const legs=C.legs, ace=C.ace||0;
+  const share=legs.map(d=>Math.pow(d,1.06)); const sum=share.reduce((a,b)=>a+b,0);
+  const allEq=legs.every(d=>Math.abs(d-legs[0])<0.25);
+  const maxD=Math.max.apply(null,legs);
+  const bias=legs.map((d,i)=>{
+    if(i===ace) return allEq?0.91:0.95; // equal-length courses: bigger ace gap
+    if(d<=maxD*0.4) return 1.02;
+    return 1.0;
+  });
+  let lg=share.map((sh,i)=>tot*sh/sum*bias[i]*(1+gauss()*0.012));
+  const s2=lg.reduce((a,b)=>a+b,0);
+  return lg.map(x=>x*tot/s2);
+}
+/* Coach assigns the leg from ability vs teammates. Freshmen do not get the
+ * ace leg unless they are clearly the best on the team. opt.leg is ignored
+ * (kept only so old saves / tests do not break). */
+function assignLeg(S,C,opt){
+  if(opt&&opt.forceAssign) return opt.forceAssign;
+  const tm=S.team, st=stageOf(S.y), sd=st===0?60:40;
+  const myS=(S.stat.spd+S.stat.sta+S.stat.men)/3;
+  const legs=C.legs, n=legs.length, ace=C.ace||0;
+  const squadN=n+2;
+  const mates=[]; for(let i=0;i<squadN-1;i++) mates.push(tm.mean+gauss()*sd);
+  const better=mates.filter(s=>s>myS).length; // 0 = best on the squad
+  const order=legs.map((d,i)=>({i,d,ace:i===ace?1:0})).sort((a,b)=>b.ace-a.ace || b.d-a.d || a.i-b.i);
+  if(opt&&opt.forceLeg!=null&&opt.forceLeg>=0&&opt.forceLeg<n){
+    const aceTag=opt.forceLeg===ace?"・エース区間":"";
+    return {selected:true,leg:opt.forceLeg,mates:mates.slice(0,n),msg:`監督：今の実力を見て、${opt.forceLeg+1}区（${legs[opt.forceLeg]}km）${aceTag}を任せる。しっかり走ってこい。`};
+  }
+  const selected = st>=2 || better<n;
+  if(!selected){
+    return {selected:false, leg:ace, mates:mates.slice(0,n), msg:"監督：今回はメンバーから外す。沿道でチームを支えろ。"};
+  }
+  const y=yearInStage(S);
+  const bestMate=mates.reduce((a,b)=>Math.max(a,b),-1e9);
+  const clearlyBest=myS>bestMate+0.35*sd;
+  let slot;
+  const canAce = better===0 && (st>=2 || y>=2 || (y===1 && myS>=bestMate) || (y===0 && clearlyBest));
+  if(canAce) slot=0;
+  else if(better===0) slot=1; // best, but still a freshman: next-most important leg
+  else {
+    const start=(y===0 && !clearlyBest)?Math.max(1,Math.floor(order.length/2)):1;
+    slot=Math.min(order.length-1, start+Math.max(0,better-1));
+  }
+  const leg=order[slot].i;
+  const aceTag=leg===ace?"・エース区間":"";
+  const msg=`監督：今の実力を見て、${leg+1}区（${legs[leg]}km）${aceTag}を任せる。しっかり走ってこい。`;
+  const others=mates.slice().sort((a,b)=>b-a); // best teammates first
+  const remain=order.filter(o=>o.i!==leg).map(o=>o.i);
+  const mateByLeg=legs.map(()=>tm.mean);
+  mateByLeg[leg]=myS;
+  remain.forEach((li,k)=>{ if(others[k]!=null) mateByLeg[li]=others[k]; });
+  return {selected:true, leg, mates:mateByLeg, msg};
+}
 function teamEkiden(S,e,opt){
   STAGEOFF=stageOf(S.y);
   const C=COURSES[e.team]; const instr=opt.instr||0; const tm=S.team; const sd=STAGEOFF===0?60:40;
-  const myS=(S.stat.spd+S.stat.sta+S.stat.men)/3;
-  const selected = myS>=tm.mean-sd*1.2 || STAGEOFF>=2;
   if(C.legs==="half"){ // 予選会: individual half, team = top10 sum
     const r=runRace(S,"half",instr); const mates=[]; for(let i=0;i<11;i++){ const s=tm.mean+gauss()*sd; mates.push(roadTime(21.0975,s,s,s)*(1.0+rnd()*0.02)); }
     const all=mates.concat([r.t]).sort((a,b)=>a-b); const tot=all.slice(0,10).reduce((a,b)=>a+b,0);
@@ -380,29 +446,32 @@ function teamEkiden(S,e,opt){
     const msgs=[]; if(me.rank<=C.adv){ S.flags.hagone=true; msgs.push(`チーム ${me.rank}位通過！ HAGONE駅伝 出場決定！`);} else msgs.push(`チーム ${me.rank}位… 予選落ち（通過は10位まで）`);
     return {title:C.title,ev:"half",rows,rank:indRank,teamRank:me.rank,t:r.t,feel:r.feel,pbMsg:pbm,anim:"road",note:`個人 推定${indRank}位 / チーム ${me.rank}位`,teamMsgs:msgs};
   }
-  const legs=C.legs; const myLeg=opt.leg!=null?opt.leg:C.ace;
-  const legShare=legs.map(d=>Math.pow(d,1.06)); const sumSh=legShare.reduce((a,b)=>a+b,0);
-  // my team
-  const myLegs=legs.map((d,i)=>{ const s=tm.mean+gauss()*sd; return roadTime(d,s,s,s)*(1+rnd()*0.01); });
+  const asg=assignLeg(S,C,opt);
+  const selected=asg.selected; const myLeg=asg.leg;
+  const legs=C.legs;
+  // my team (teammate times already rolled in assignLeg when present)
+  const myLegs=legs.map((d,i)=>{ const s=(asg.mates&&asg.mates[i]!=null)?asg.mates[i]:(tm.mean+gauss()*sd); return roadTime(d,s,s,s)*(1+rnd()*0.01); });
   let pr=null; if(selected){ pr=runRace(S,"road"+legs[myLeg],instr); myLegs[myLeg]=pr.t; }
   const myTot=myLegs.reduce((a,b)=>a+b,0);
-  // rivals
-  const teams=[]; for(let i=1;i<C.N;i++){ const tot=noisy(Qi(C.tab,i),0.006); let lg=legShare.map(sh=>tot*sh/sumSh*(1+gauss()*0.025)); const s2=lg.reduce((a,b)=>a+b,0); lg=lg.map(x=>x*tot/s2); teams.push({name:STAGEOFF===3?schoolName(3):schoolName(STAGEOFF),tot,legs:lg}); }
+  // rivals: ace legs are run by each team's ace, so they are faster than a
+  // plain Riegel split of the team total (see splitRivalLegs / NOTES.md).
+  const teams=[]; for(let i=1;i<C.N;i++){ const tot=noisy(Qi(C.tab,i),0.006); const lg=splitRivalLegs(C,tot); teams.push({name:STAGEOFF===3?schoolName(3):schoolName(STAGEOFF),tot,legs:lg}); }
   teams.push({name:tm.name,tot:myTot,legs:myLegs,player:true});
   teams.sort((a,b)=>a.tot-b.tot); teams.forEach((t,i)=>t.rank=i+1);
   const me=teams.find(t=>t.player);
-  const legOrder=teams.slice().sort((a,b)=>a.legs[myLeg]-b.legs[myLeg]); const legRank=legOrder.indexOf(me)+1;
+  const lag=selected?myLeg:(C.ace||0);
+  const legOrder=teams.slice().sort((a,b)=>a.legs[lag]-b.legs[lag]); const legRank=selected?legOrder.indexOf(me)+1:null;
   const rows=teams.map(t=>({name:t.name,t:t.tot,player:t.player,rank:t.rank}));
   const msgs=[];
+  if(asg.msg) msgs.push(asg.msg);
   if(!selected) msgs.push("今回はメンバー外…チームを応援した。");
   else { msgs.push(`${myLeg+1}区（${legs[myLeg]}km） 区間${legRank}位 ${fmt(myLegs[myLeg],"road")}`); if(legRank===1){ S.titles.push(`${gradeLabel(S)} ${e.name} ${myLeg+1}区 区間賞`); addLog(S,`🏅 ${e.name} ${myLeg+1}区 区間賞！`);} }
   if(C.adv){ if(me.rank<=C.adv){ S.flags[C.flag]=true; msgs.push(`チーム優勝！ 全国大会へ！`);} else msgs.push(`チーム ${me.rank}位（全国は優勝校のみ）`); }
   if(C.seedLine){ tm.seed = me.rank<=C.seedLine; msgs.push(me.rank<=C.seedLine?`チーム ${me.rank}位 シード権獲得！`:`チーム ${me.rank}位 シード落ち（来年は予選会から）`); }
   if(me.rank===1){ S.titles.push(`${gradeLabel(S)} ${e.name} 総合優勝`); addLog(S,`🏆 ${e.name} 総合優勝！`); }
-  // road animation spec: runners on my leg
   let anim=null;
   if(selected){ const before=t=>t.legs.slice(0,myLeg).reduce((a,b)=>a+b,0); anim={dist:legs[myLeg]*1000,runners:teams.map(t=>({name:t.name,start:before(t),dur:t.legs[myLeg],player:!!t.player})),legLabel:`${myLeg+1}区`}; }
-  return {title:C.title,ev:"road",kind:"ekiden",rows,rank:selected?legRank:null,teamRank:me.rank,t:selected?myLegs[myLeg]:null,feel:pr?pr.feel:"",pbMsg:"",anim:selected?"ekiden":null,roadSpec:anim,teamMsgs:msgs,legRank,myLeg,legs};
+  return {title:C.title,ev:"road",kind:"ekiden",rows,rank:legRank,teamRank:me.rank,t:selected?myLegs[myLeg]:null,feel:pr?pr.feel:"",pbMsg:"",anim:selected?"ekiden":null,roadSpec:anim,teamMsgs:msgs,legRank,myLeg,legs,coachMsg:asg.msg,selected};
 }
 function legRace(S,e,instr){
   STAGEOFF=stageOf(S.y);
@@ -477,6 +546,6 @@ function autoMenu(S){
 
 const API={seed,rnd,newGame,doWeek,endWeek,eventsThisWeek,nextEvents,runEvent,offers,enterStage,retire,careerScore,autoMenu,
   cap,age,stageOf,gradeLabel,weekLabel,monthOf,disp,rankLetter,condition,condLabel,predict,fmt,EVNAME,STAGES,PERSONALITY,PERS_DESC,ORIG,PREFS,blockOf,
-  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD};
+  CAL,RANKQ,FORM,baseTime,_fieldRank:fieldRank,_fieldList:fieldList,_fieldNat:fieldNat,roadTime,nationalRank,COURSES,evDefs,KEYS,injPen,STD,assignLeg,splitRivalLegs,yearInStage,trainDay};
 if(typeof module!=="undefined") module.exports=API; else root.CR=API;
 })(this);

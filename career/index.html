@@ -2,7 +2,6 @@
 <html lang="ja">
 <head>
 <meta name="robots" content="noindex, nofollow">
-
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#123a7a">
@@ -10,7 +9,7 @@
 <link rel="icon" href="data:,">
 <title>駅伝ライフ 〜中学から実業団まで〜</title>
 <style>
-@font-face{font-family:"EkidenJP";src:url("fonts/NotoSansJP-subset.otf") format("opentype");font-display:swap;}
+@font-face{font-family:"EkidenJP";src:url("fonts/NotoSansJP-subset.otf?v=4") format("opentype");font-display:swap;}
 :root{--navy:#123a7a;--navy2:#0b2550;--red:#e4262c;--gold:#ffd23f;--paper:#fffdf7;--ink:#1d2433;--sub:#5b6680;--line:#e3e6ee;--ok:#1f9d55;--warn:#e08a00;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#0b2550;color:var(--ink);font-family:"EkidenJP","Hiragino Sans","Noto Sans CJK JP","Yu Gothic",sans-serif;}
@@ -112,9 +111,9 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px
     <div class="card">
       <label class="f">名前（カタカナ推奨）</label><input type="text" id="inName" maxlength="8" value="ヒナタ">
       <label class="f">出身都道府県</label><select id="inPref"></select>
-      <label class="f">素質（毎回ランダム・振り直し可）</label>
+      <label class="f">タイプと性格（振り直し可）</label>
       <div id="talentBox" class="kv" style="font-size:13px"></div>
-      <button class="btn ghost sm" id="bReroll">素質を振り直す</button>
+      <button class="btn ghost sm" id="bReroll">タイプを振り直す</button>
       <label class="f">進学する中学校</label>
       <div class="seg" id="segJH"><button data-t="B" class="on">地元の公立中</button><button data-t="A">隣町の駅伝強豪中</button></div>
       <button class="btn red" id="bStart">入学する！</button>
@@ -129,8 +128,8 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px
       <div class="prof"><canvas id="portrait" width="168" height="192"></canvas>
         <div style="flex:1"><div class="nm" id="hName">ヒナタ</div><div class="muted" id="hMeta"></div>
           <div style="margin-top:4px" id="hState"></div></div></div>
-      <div style="margin-top:8px" id="hStats"></div>
-      <div class="grid2" id="hPred"></div>
+      <div style="margin-top:8px;display:none" id="hStats"></div>
+      <div class="grid2" style="display:none" id="hPred"></div>
     </div>
     <div class="card">
       <div class="row" style="justify-content:space-between"><h3 style="flex:2">今週の練習</h3><button class="btn ghost sm" id="bAuto" style="flex:1;margin:0">おまかせ</button></div>
@@ -192,9 +191,9 @@ label.f{display:block;font-size:12px;font-weight:700;color:var(--sub);margin:8px
   </section>
 </div>
 <div class="toast" id="toast"></div>
-<script src="names.js"></script>
-<script src="engine.js"></script>
-<script src="race.js"></script>
-<script src="ui.js"></script>
+<script src="names.js?v=4"></script>
+<script src="engine.js?v=4"></script>
+<script src="race.js?v=4"></script>
+<script src="ui.js?v=4"></script>
 </body>
 </html>

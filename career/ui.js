@@ -41,7 +41,7 @@ let draft=null, jhTier="B";
 function rollDraft(){ draft=CR.newGame({name:$("inName").value||"ヒナタ",pref:$("inPref").value,jhTier}); renderDraft(); }
 function stars(t){ const n=Math.max(1,Math.min(5,Math.round(t*5+0.2))); return "★".repeat(n)+"☆".repeat(5-n); }
 function renderDraft(){
-  $("talentBox").innerHTML=`素質 <span class="stars">${stars(draft.talent)}</span>　タイプ <b>${draft.type}</b><br>性格 <b>${CR.PERSONALITY[draft.pers]}</b> <span class="muted">— ${CR.PERS_DESC[draft.pers]}</span><br><span class="muted">今の実力：1500m 約${CR.fmt(CR.predict(draft,"1500",true))}</span>`;
+  $("talentBox").innerHTML=`タイプ <b>${draft.type}</b><br>性格 <b>${CR.PERSONALITY[draft.pers]}</b> <span class="muted">— ${CR.PERS_DESC[draft.pers]}</span>`;
 }
 function initNew(){
   $("inPref").innerHTML=CR.PREFS.map(p=>`<option ${p==="静岡"?"selected":""}>${p}</option>`).join("");
@@ -68,14 +68,12 @@ const MENU_DESC={1:"スピード（軽）",2:"スピード（中）",3:"スピ�
 function renderHome(){
   const st=CR.stageOf(S.y);
   $("hGrade").textContent=CR.gradeLabel(S); $("hWeek").textContent=`${CR.weekLabel(S.wy)}・${Math.floor(CR.age(S))}歳`;
-  $("hStage").textContent=CR.STAGES[st].name; $("hTeam").textContent=`${S.team.name}（チーム力${S.team.tier}）`;
+  $("hStage").textContent=CR.STAGES[st].name; $("hTeam").textContent=S.team.name;
   $("hName").textContent=S.name; $("hMeta").textContent=`${S.pref}出身・${S.type}・性格：${CR.PERSONALITY[S.pers]}`;
   const cond=CR.condLabel(S); const cc={絶好調:"gold",好調:"ok",普通:"",不調:"red",絶不調:"red"}[cond];
   $("hState").innerHTML=`<span class="tag ${cc}">調子：${cond}</span><span class="tag ${S.fat>60?"red":S.fat>35?"gold":"ok"}">疲労 ${Math.round(S.fat)}</span>${S.h18>119?`<span class="tag red">故障 残り${S.injD}日</span>`:""}`;
-  const lab={spd:["スピード","#e4262c"],sta:["スタミナ","#1f7ae0"],men:["精神力","#1f9d55"]};
-  $("hStats").innerHTML=CR.KEYS.map(k=>{ const v=CR.disp(S.stat[k]), cp=CR.disp(CR.cap(S,k)); return `<div class="stl"><span>${lab[k][0]} <b style="color:${lab[k][1]}">${CR.rankLetter(S.stat[k])}</b> ${v}</span><span>今の限界 ${cp}</span></div><div class="bar"><i style="width:${v/10}%;background:${lab[k][1]}"></i><b style="left:${cp/10}%"></b></div>`; }).join("");
-  const evs=st===0?["1500","3000"]:st===1?["1500","5000"]:st===2?["5000","10000","half"]:["10000","half","full"];
-  $("hPred").innerHTML=evs.map(e=>`<div class="kv">${CR.EVNAME[e]} 予想<b>${CR.fmt(CR.predict(S,e,false),e)}</b></div>`).join("")+(evs.length%2?`<div class="kv">万全なら<b>${CR.fmt(CR.predict(S,evs[0],true),evs[0])}</b></div>`:"");
+  $("hStats").innerHTML="";
+  $("hPred").innerHTML="";
   renderMenu();
   // events
   const nx=CR.evDefs(st).slice().sort((a,b)=>a.wy-b.wy).filter(e=>e.wy>=S.wy).slice(0,5);
@@ -94,15 +92,15 @@ function renderMenu(){
   else if(menuSel==null) hint.textContent="メニューを選んでください。迷ったら「おまかせ」。";
   else if(menuSel==="adjust") hint.textContent="調整：疲労を毎日10ずつ抜く。大会の週・前の週におすすめ。";
   else if(menuSel==="rest") hint.textContent="休養：7日間しっかり休む（疲労が大きく回復）。";
-  else { const k=CR.KEYS[Math.floor((menuSel-1)/4)]; const lvl=(menuSel-1)%4; const gap=Math.round(lvl*100+CR.cap(S,k)-220-S.stat[k]);
-    hint.textContent=`${MENU_DESC[menuSel]}：${gap>150?"かなりキツい（大きく伸びるが疲労大）":gap>50?"ほどよい負荷":gap>0?"軽め（伸びは小さい）":"楽すぎる（ほぼ伸びない・疲労回復）"}`; }
+  else { const lvl=(menuSel-1)%4;
+    hint.textContent=`${MENU_DESC[menuSel]}：${["軽め。疲れは少なめ。","ふつうの負荷。","強め。疲労がたまりやすい。","追い込み。疲労が大きい。"][lvl]}`; }
   const evs=CR.eventsThisWeek(S); $("bWeek").textContent=evs.length?`練習して大会へ（${evs[0].name.slice(0,8)}…）`:"1週間すすめる";
 }
 let curTab="pb";
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{ document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b)); curTab=b.dataset.tab; renderTab(curTab); });
 function renderTab(t){
   const el=$("tabBody");
-  if(t==="pb"){ const ks=["1500","3000","5000","10000","half","full"].filter(k=>S.pb[k]); el.innerHTML=ks.length?`<table class="res">${ks.map(k=>{ const nr=CR.nationalRank(S,k); return `<tr><td>${CR.EVNAME[k]}</td><td class="t"><b>${CR.fmt(S.pb[k].t,k)}</b></td><td class="muted">${esc(S.pb[k].when)}${nr?`<br>全国推定 ${nr<=5000?nr+"位":"5000位以下"}`:""}</td></tr>`; }).join("")}</table>`:"まだ記録がありません。"; }
+  if(t==="pb"){ const ks=["1500","3000","5000","10000","half","full"].filter(k=>S.pb[k]); el.innerHTML=ks.length?`<table class="res">${ks.map(k=>`<tr><td>${CR.EVNAME[k]}</td><td class="t"><b>${CR.fmt(S.pb[k].t,k)}</b></td><td class="muted">${esc(S.pb[k].when)}</td></tr>`).join("")}</table>`:"まだ記録がありません。"; }
   else if(t==="ti"){ el.innerHTML=S.titles.length?S.titles.map(x=>`🏅 ${esc(x)}`).join("<br>"):"まだ実績はありません。全中・インターハイを目指そう！"; }
   else el.innerHTML=S.log.slice(0,80).map(esc).join("<br>");
 }
@@ -121,7 +119,7 @@ async function advance(n){
       const evs=CR.eventsThisWeek(S); let m=S.h18>119?"rehab":autoMode?CR.autoMenu(S):menuSel; if(m==="rehab"&&S.h18<=119) m="rest";
       const before={spd:S.stat.spd,sta:S.stat.sta,men:S.stat.men};
       const w=CR.doWeek(S,m);
-      if(n===1||evs.length) { const g=CR.KEYS.map(k=>({k,d:CR.disp(S.stat[k])-CR.disp(before[k])})).filter(x=>x.d>0).map(x=>({spd:"スピ",sta:"スタ",men:"精神"})[x.k]+"+"+x.d).join(" "); toast(`${CR.weekLabel(S.wy)}：${g||"能力変化なし"}／疲労 ${Math.round(S.fat)}`); }
+      if(n===1||evs.length) { toast(`${CR.weekLabel(S.wy)}：練習をこなした。調子 ${CR.condLabel(S)}／疲労 ${Math.round(S.fat)}`); }
       for(const e of w.events){ await playEvent(e); }
       const stop=await finishWeek(); if(stop) break;
       if(S.h18>119 && i<n-1 && !evs.length){ /* keep going through rehab */ }
@@ -135,17 +133,21 @@ async function playEvent(e){
   // event screen
   $("eLevel").textContent=`${e.level}${e.big?"・全国大会":""}`; $("eName").textContent=e.name;
   let info=""; if(e.races) info=e.races.map(r=>`<span class="tag ${okRace(r)?"ok":""}">${CR.EVNAME[r.ev]}${okRace(r)?" 出場":" 資格なし"}</span>`).join("");
-  else if(e.team){ const C=CR.COURSES[e.team]; info=`<b>${esc(C.title)}</b><br><span class="muted">チーム：${esc(S.team.name)}（チーム力${S.team.tier}）</span>`; }
+  else if(e.team){ const C=CR.COURSES[e.team]; info=`<b>${esc(C.title)}</b><br><span class="muted">チーム：${esc(S.team.name)}</span>`; }
   else if(e.leg) info=`<b>${esc(S.pref)}代表</b>に選ばれた！ ${esc(e.leg.legName)}`;
   if(e.note) info+=`<div class="muted" style="margin-top:4px">${esc(e.note)}</div>`;
   info+=`<div class="muted" style="margin-top:4px">調子：${CR.condLabel(S)}　疲労 ${Math.round(S.fat)}${S.h18>119?"　<b style='color:#c00'>故障をおして出場</b>":""}</div>`;
   $("eInfo").innerHTML=info; $("persHint").textContent=`性格「${CR.PERSONALITY[S.pers]}」：${CR.PERS_DESC[S.pers]}`;
   instr=0; $("segInstr").querySelectorAll("button").forEach(b=>{ b.classList.toggle("on",b.dataset.i==="0"); b.onclick=()=>{ instr=+b.dataset.i; $("segInstr").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); }; });
-  const lb=$("legBox"); let C=null;
-  if(e.team && CR.COURSES[e.team].legs!=="half"){ C=CR.COURSES[e.team]; lb.style.display="block"; $("legSel").innerHTML=C.legs.map((d,i)=>`<option value="${i}" ${i===C.ace?"selected":""}>${i+1}区 ${d}km${i===C.ace?"（エース区間）":""}</option>`).join(""); } else lb.style.display="none";
+  $("legBox").style.display="none";
+  let forceAssign=null;
+  if(e.team && Array.isArray((CR.COURSES[e.team]||{}).legs)){
+    forceAssign=CR.assignLeg(S,CR.COURSES[e.team],{});
+    $("eInfo").innerHTML += `<div class="msg good" style="margin-top:8px">${esc(forceAssign.msg)}</div>`;
+  }
   show("s-event");
   if(window.__autoplay) await sleep(window.__autoDelay??400); else await waitClick($("bGo"));
-  const prePB=JSON.parse(JSON.stringify(S.pb)); const out=CR.runEvent(S,e,{instr,leg:C?+$("legSel").value:undefined});
+  const prePB=JSON.parse(JSON.stringify(S.pb)); const out=CR.runEvent(S,e,{instr, forceAssign});
   for(const Rz of out.results){ await animate(Rz,prePB); await showResult(Rz,out); }
   save();
 }
@@ -210,7 +212,7 @@ function stageScreen(from,to){
     $("stSub").textContent=`${CR.STAGES[from].name} 修了`; $("stName").textContent=CR.STAGES[to].name;
     const pb=Object.keys(S.pb).map(k=>`${CR.EVNAME[k]} ${CR.fmt(S.pb[k].t,k)}`).join(" / ");
     $("stBody").innerHTML=`<div class="muted">これまでの自己ベスト</div><div style="font-weight:700;margin-bottom:6px">${esc(pb||"なし")}</div><div class="muted">${to===1?"進学先を選ぼう（中学の記録・実績で声がかかる学校が変わる）":to===2?"大学を選ぼう（スポーツ推薦の声）":"卒業後の進路を選ぼう"}</div>`;
-    const draw=()=>{ $("stOffers").innerHTML=of.map((o,i)=>`<div class="offer ${i===sel?"sel":""}" data-i="${i}"><b>${esc(o.label)}</b><div class="muted">チーム力 ${o.tier}</div></div>`).join(""); $("stOffers").querySelectorAll(".offer").forEach(d=>d.onclick=()=>{ sel=+d.dataset.i; draw(); }); };
+    const draw=()=>{ $("stOffers").innerHTML=of.map((o,i)=>`<div class="offer ${i===sel?"sel":""}" data-i="${i}"><b>${esc(o.label)}</b></div>`).join(""); $("stOffers").querySelectorAll(".offer").forEach(d=>d.onclick=()=>{ sel=+d.dataset.i; draw(); }); };
     draw(); show("s-stage");
     const go=()=>{ CR.enterStage(S,to,of[sel].tier); save(); paintBg(); res(); };
     if(window.__autoplay) setTimeout(go,window.__autoDelay??600); else $("bStage").onclick=go;
@@ -230,7 +232,7 @@ $("bAgain").onclick=()=>{ rollDraft(); show("s-new"); };
 
 /* ---------------------------------------------------------------- boot */
 $("bNew").onclick=()=>{ rollDraft(); show("s-new"); };
-$("bCont").onclick=()=>{ const s=load(); if(!s){ toast("セーブデータがありません"); return; } S=s; renderHome(); show("s-home"); };
+$("bCont").onclick=()=>{ const s=load(); if(!s){ toast("セーブデータがありません"); return; } try{ if(!s.stat||!s.team) throw new Error("bad"); S=s; renderHome(); show("s-home"); }catch(e){ toast("セーブデータが古い形式のため読み込めませんでした。はじめから始めてください。"); localStorage.removeItem(SAVE_KEY); } };
 $("bHow").onclick=()=>{ const h=$("howTxt"); h.style.display=h.style.display==="none"?"block":"none"; };
 initNew(); $("bCont").disabled=!load(); paintBg(); titleLoop();
 // test hooks
